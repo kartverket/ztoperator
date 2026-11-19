@@ -145,7 +145,7 @@ function envoy_on_response(response_handle)
                 response_handle:headers():replace("location", new_url)
             end
 
-            if string.sub(loc, 1, #end_session_endpoint) == end_session_endpoint then
+            if end_session_endpoint ~= "" and string.sub(loc, 1, #end_session_endpoint) == end_session_endpoint then
                 local base, qs = loc:match("^([^?]+)%%??(.*)$")
                 local filtered = {}
                 if qs ~= "" then
