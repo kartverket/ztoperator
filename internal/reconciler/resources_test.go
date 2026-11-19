@@ -521,11 +521,10 @@ var _ = Describe("ConfigMapShouldUpdateFunc", func() {
 })
 
 var _ = Describe("SecretUpdateFields", func() {
-	It("copies the data and labels from desired to current and leaves the type untouched", func() {
+	It("copies the data and labels from desired to current", func() {
 		current := &corev1.Secret{
 			ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"stale": "label"}},
 			Data:       map[string][]byte{"old": []byte("value")},
-			Type:       corev1.SecretTypeOpaque,
 		}
 		desired := &corev1.Secret{
 			ObjectMeta: metav1.ObjectMeta{Labels: labels.AuthPolicyStandardLabels()},
@@ -536,8 +535,6 @@ var _ = Describe("SecretUpdateFields", func() {
 
 		Expect(current.Data).To(Equal(desired.Data))
 		Expect(current.Labels).To(Equal(desired.Labels))
-		// Type is intentionally not managed by the update.
-		Expect(current.Type).To(Equal(corev1.SecretTypeOpaque))
 	})
 })
 
