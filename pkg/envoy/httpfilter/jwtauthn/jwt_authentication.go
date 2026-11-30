@@ -7,6 +7,7 @@ import (
 	corev3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	routev3 "github.com/envoyproxy/go-control-plane/envoy/config/route/v3"
 	jwtauthnv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/jwt_authn/v3"
+	"github.com/kartverket/ztoperator/api/v1alpha1"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
@@ -21,6 +22,7 @@ const (
 func JwtAuthentication(
 	issuerUri, jwksUri, jwksClusterName string,
 	audiences []string,
+	claimToHeaders []v1alpha1.ClaimToHeader,
 ) (*jwtauthnv3.JwtAuthentication, error) {
 	jwtAuthentication := jwtauthnv3.JwtAuthentication{
 		Providers: map[string]*jwtauthnv3.JwtProvider{
@@ -53,6 +55,7 @@ func JwtAuthentication(
 				NormalizePayloadInMetadata: &jwtauthnv3.JwtProvider_NormalizePayload{
 					SpaceDelimitedClaims: []string{"permission", "scope"},
 				},
+				ClaimToHeaders: toJwtClaimToHeaders(claimToHeaders),
 			},
 		},
 		Rules: []*jwtauthnv3.RequirementRule{
@@ -92,4 +95,18 @@ func JwtAuthentication(
 		err = fmt.Errorf("error validating JwtAuthentication filter: %w", validateErr)
 	}
 	return &jwtAuthentication, err
+}
+
+func toJwtClaimToHeaders(claimToHeaders []v1alpha1.ClaimToHeader) []*jwtauthnv3.JwtClaimToHeader {
+	if len(claimToHeaders) == 0 {
+		return nil
+	}
+	result := make([]*jwtauthnv3.JwtClaimToHeader, len(claimToHeaders))
+	for i, claimToHeader := range claimToHeaders {
+		result[i] = &jwtauthnv3.JwtClaimToHeader{
+			HeaderName: claimToHeader.Header,
+			ClaimName:  claimToHeader.Claim,
+		}
+	}
+	return result
 }

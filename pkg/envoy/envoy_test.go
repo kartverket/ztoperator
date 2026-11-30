@@ -285,6 +285,43 @@ func TestGetEnvoyHttpFilterConfigFilters_ReferenceExistingClusters(t *testing.T)
 	)
 }
 
+func TestGetEnvoyHttpFilterConfig_OutputClaimToHeaders(t *testing.T) {
+	jwtProviders := func(t *testing.T, authPolicy v1alpha1.AuthPolicy) map[string]*jwtauthnv3.JwtProvider {
+		t.Helper()
+		config, err := envoy.GetEnvoyHttpFilterConfig(
+			authPolicy, model.AutoLoginConfig{}, testIdentityProviderUris(), testAudiences, nil,
+		)
+		require.NoError(t, err)
+		jwtAuthn := &jwtauthnv3.JwtAuthentication{}
+		require.NoError(t, findFilter(t, config.GetHttpFilters(), httpfilter.EnvoyExtensionHttpFilterJwtAuthentication).
+			GetTypedConfig().UnmarshalTo(jwtAuthn))
+		require.NotEmpty(t, jwtAuthn.GetProviders())
+		return jwtAuthn.GetProviders()
+	}
+
+	t.Run("claims are copied to headers", func(t *testing.T) {
+		authPolicy := testAuthPolicy(true)
+		authPolicy.Spec.OutputClaimToHeaders = &[]v1alpha1.ClaimToHeader{
+			{Claim: "sub", Header: "x-token-sub"},
+			{Claim: "nested.claim", Header: "x-token-nested"},
+		}
+		for _, provider := range jwtProviders(t, authPolicy) {
+			claimToHeaders := provider.GetClaimToHeaders()
+			require.Len(t, claimToHeaders, 2)
+			assert.Equal(t, "sub", claimToHeaders[0].GetClaimName())
+			assert.Equal(t, "x-token-sub", claimToHeaders[0].GetHeaderName())
+			assert.Equal(t, "nested.claim", claimToHeaders[1].GetClaimName())
+			assert.Equal(t, "x-token-nested", claimToHeaders[1].GetHeaderName())
+		}
+	})
+
+	t.Run("no claims are copied to headers when not configured", func(t *testing.T) {
+		for _, provider := range jwtProviders(t, testAuthPolicy(true)) {
+			assert.Empty(t, provider.GetClaimToHeaders())
+		}
+	})
+}
+
 func TestGetEnvoyHttpFilterConfig_FailsWhenAutoLoginEnabledWithoutClientID(t *testing.T) {
 	config, err := envoy.GetEnvoyHttpFilterConfig(
 		testAuthPolicy(true),

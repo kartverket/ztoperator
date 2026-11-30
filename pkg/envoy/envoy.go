@@ -159,10 +159,15 @@ func GetEnvoyHttpFilterConfig(
 		}
 		envoyHttpFilterConfig.AutoLoginHttpFiltersAndClusters = autoLoginFiltersAndClusters
 	}
+	var claimToHeaders []v1alpha1.ClaimToHeader
+	if authPolicy.Spec.OutputClaimToHeaders != nil {
+		claimToHeaders = *authPolicy.Spec.OutputClaimToHeaders
+	}
 	jwtAuthenticationFiltersAndClusters, err := GetJwtAuthenticationFiltersAndClusters(
 		identityProviderUris.IssuerURI,
 		identityProviderUris.JwksURI,
 		audiences,
+		claimToHeaders,
 	)
 	if err != nil {
 		return nil, err
@@ -235,13 +240,16 @@ func GetAutoLoginFiltersAndClusters(
 }
 
 func GetJwtAuthenticationFiltersAndClusters(
-	issuerURI, jwksURI string, audiences []string,
+	issuerURI, jwksURI string,
+	audiences []string,
+	claimToHeaders []v1alpha1.ClaimToHeader,
 ) (*JwtAuthenticationFiltersAndClusters, error) {
 	jwtAuthenticationFilter, err := httpfilter.JwtAuthenticationHttpFilter(
 		issuerURI,
 		jwksURI,
 		JwksClusterName,
 		audiences,
+		claimToHeaders,
 	)
 	if err != nil {
 		return nil, err
