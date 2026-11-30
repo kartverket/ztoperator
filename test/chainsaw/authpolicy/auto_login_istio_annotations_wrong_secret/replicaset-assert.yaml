@@ -4,4 +4,4 @@ metadata:
   labels:
     app: application
 status:
-  (conditions[?type == 'ReplicaFailure'] | [0].message | contains(@, 'vpod-v1.kb.io') && contains(@, 'auth-policy-envoy-secret') && contains(@, 'is not mounted at')): true
+  (conditions[?type == 'ReplicaFailure'] | [0].message || '' | contains(@, 'vpod-v1.kb.io') && contains(@, 'auth-policy-envoy-secret') && contains(@, 'is not mounted at')): true
