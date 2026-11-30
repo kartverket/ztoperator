@@ -3,6 +3,7 @@ package httpfilter
 import (
 	"fmt"
 
+	rbacv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/rbac/v3"
 	routerv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/router/v3"
 	httpconnectionmanagerv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/network/http_connection_manager/v3"
 	"github.com/kartverket/ztoperator/pkg/envoy/httpfilter/jwtauthn"
@@ -17,6 +18,7 @@ const (
 	EnvoyExtensionHttpFilterLua               = "envoy.filters.http.lua"
 	EnvoyExtensionHttpFilterOAuth2            = "envoy.filters.http.oauth2"
 	EnvoyExtensionHttpFilterRouter            = "envoy.filters.http.router"
+	EnvoyExtensionHttpFilterRbac              = "envoy.filters.http.rbac"
 )
 
 func JwtAuthenticationHttpFilter(
@@ -119,4 +121,19 @@ func RouterFilter() (*httpconnectionmanagerv3.HttpFilter, error) {
 		Name:       EnvoyExtensionHttpFilterRouter,
 		ConfigType: &httpconnectionmanagerv3.HttpFilter_TypedConfig{TypedConfig: typedConfig},
 	}, nil
+}
+
+func RbacHttpFilter(rbac *rbacv3.RBAC) (*httpconnectionmanagerv3.HttpFilter, error) {
+	typedConfig, err := anypb.New(rbac)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal RBAC filter: %w", err)
+	}
+	rbacHttpFilter := &httpconnectionmanagerv3.HttpFilter{
+		Name:       EnvoyExtensionHttpFilterRbac,
+		ConfigType: &httpconnectionmanagerv3.HttpFilter_TypedConfig{TypedConfig: typedConfig},
+	}
+	if validateErr := rbacHttpFilter.ValidateAll(); validateErr != nil {
+		return nil, fmt.Errorf("error validating RBAC HTTP filter: %w", validateErr)
+	}
+	return rbacHttpFilter, nil
 }

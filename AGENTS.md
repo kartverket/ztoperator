@@ -75,8 +75,9 @@ Controller.Reconcile()
 | `internal/webhook/` | Admission webhooks: `pod_webhook.go` (mutating + validating) and `authpolicy_config.go` (validating/defaulting) |
 | `pkg/resourcegenerators/` | Desired-state generators for each child resource type |
 | `pkg/resourcegenerators/envoyfilter/` | EnvoyFilter generation (OAuth2 filter + Lua filter config patches) |
-| `pkg/resourcegenerators/authorizationpolicy/` | Split into `deny/`, `ignore/`, `require/` sub-packages |
 | `pkg/authrules/` | Format-agnostic authorization `RuleSet` resolved from the scope (`Resolve`) or from raw inputs (`ResolveFrom`), plus the Istio renderers (`ToIstioAllowRules`, `ToIstioDenyRules`). Single source of authorization semantics |
+| `pkg/envoy/httpfilter/rbac/` | Envoy RBAC renderer for ambient (`FromRuleSet`): a DENY and an ALLOW `envoy.filters.http.rbac` filter behaving like the ones Istio generates from the AuthorizationPolicies (verified end to end by the `ambient-workload` Chainsaw test). Filters run after `jwt_authn`, DENY first. Claims are read from `jwt_authn` payload metadata under `jwt_payload` (Istio uses `payload`) |
+| `pkg/resourcegenerators/authorizationpolicy/` | Split into `deny/`, `ignore/`, `require/` sub-packages; thin wrappers rendering `authrules` as Istio policies |
 | `pkg/resourcegenerators/requestauthentication/` | RequestAuthentication generation |
 | `pkg/resourcegenerators/secret/` | Envoy Secret generation (HMAC + token secret) |
 | `pkg/luascript/` | Lua script templating (`ztoperator.lua` embedded via `//go:embed`); handles login/logout/redirect/deny-redirect logic |

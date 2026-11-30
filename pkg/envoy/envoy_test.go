@@ -4,8 +4,10 @@ import (
 	"testing"
 
 	clusterv3 "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
+	rbacconfigv3 "github.com/envoyproxy/go-control-plane/envoy/config/rbac/v3"
 	jwtauthnv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/jwt_authn/v3"
 	oauth2v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/oauth2/v3"
+	rbacv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/rbac/v3"
 	httpconnectionmanagerv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/network/http_connection_manager/v3"
 	"github.com/kartverket/ztoperator/api/v1alpha1"
 	"github.com/kartverket/ztoperator/pkg/envoy"
@@ -140,7 +142,10 @@ func TestGetEnvoyHttpFilterConfig_AutoLoginDisabled(t *testing.T) {
 	assert.Empty(t, config.AutoLoginHttpFiltersAndClusters.GetClusters())
 
 	filters := filterNames(config.GetHttpFilters())
-	assert.Equal(t, []string{httpfilter.EnvoyExtensionHttpFilterJwtAuthentication}, filters)
+	assert.Equal(t, []string{
+		httpfilter.EnvoyExtensionHttpFilterJwtAuthentication,
+		httpfilter.EnvoyExtensionHttpFilterRbac,
+	}, filters)
 	assert.NotContains(t, filters, httpfilter.EnvoyExtensionHttpFilterLua)
 	assert.NotContains(t, filters, httpfilter.EnvoyExtensionHttpFilterOAuth2)
 
@@ -167,6 +172,7 @@ func TestGetEnvoyHttpFilterConfig_AutoLoginEnabled(t *testing.T) {
 			httpfilter.EnvoyExtensionHttpFilterLua,
 			httpfilter.EnvoyExtensionHttpFilterOAuth2,
 			httpfilter.EnvoyExtensionHttpFilterJwtAuthentication,
+			httpfilter.EnvoyExtensionHttpFilterRbac,
 		},
 		filterNames(config.GetHttpFilters()),
 	)
@@ -290,4 +296,112 @@ func TestGetEnvoyHttpFilterConfig_FailsWhenAutoLoginEnabledWithoutClientID(t *te
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "client ID")
 	assert.Nil(t, config)
+}
+
+func testAuthPolicyWithAuthRules() v1alpha1.AuthPolicy {
+	authPolicy := testAuthPolicy(true)
+	authPolicy.Spec.AuthRules = &[]v1alpha1.RequestAuthRule{{
+		Paths: []string{"/admin*"},
+		When:  &[]v1alpha1.Condition{{Claim: "role", Values: []string{"admin"}}},
+	}}
+	return authPolicy
+}
+
+func rbacRules(t *testing.T, filter *httpconnectionmanagerv3.HttpFilter) *rbacconfigv3.RBAC {
+	t.Helper()
+	require.NotNil(t, filter)
+	assert.Equal(t, httpfilter.EnvoyExtensionHttpFilterRbac, filter.GetName())
+	rbac := &rbacv3.RBAC{}
+	require.NoError(t, filter.GetTypedConfig().UnmarshalTo(rbac))
+	return rbac.GetRules()
+}
+
+func TestGetEnvoyHttpFilterConfig_AuthRulesAddRbacDenyBeforeRbacAllow(t *testing.T) {
+	for _, autoLoginConfig := range []model.AutoLoginConfig{{Enabled: false}, autoLoginEnabledConfig()} {
+		config, err := envoy.GetEnvoyHttpFilterConfig(
+			testAuthPolicyWithAuthRules(),
+			autoLoginConfig,
+			testIdentityProviderUris(),
+			testAudiences,
+			new(testClientID),
+		)
+		require.NoError(t, err)
+
+		denyRules := rbacRules(t, config.RbacDeny)
+		assert.Equal(t, rbacconfigv3.RBAC_DENY, denyRules.GetAction())
+		// One deny policy per condition of the auth rule: issuer, audience and role
+		assert.Len(t, denyRules.GetPolicies(), 3)
+		assert.Contains(t, denyRules.GetPolicies(), "test-app-deny-auth-rules-rule-0")
+
+		allowRules := rbacRules(t, config.RbacAllow)
+		assert.Equal(t, rbacconfigv3.RBAC_ALLOW, allowRules.GetAction())
+		assert.Len(t, allowRules.GetPolicies(), 2)
+		assert.Contains(t, allowRules.GetPolicies(), "test-app-require-auth-rule-0")
+		assert.Contains(t, allowRules.GetPolicies(), "test-app-require-auth-rule-1")
+
+		// The RBAC filters match on the claims jwt_authn writes, so they must come after it, DENY before ALLOW
+		httpFilters := config.GetHttpFilters()
+		require.GreaterOrEqual(t, len(httpFilters), 3)
+		assert.Equal(t,
+			[]*httpconnectionmanagerv3.HttpFilter{
+				config.JwtAuthenticationHttpFilterAndClusters.JwtAuthn,
+				config.RbacDeny,
+				config.RbacAllow,
+			},
+			httpFilters[len(httpFilters)-3:],
+		)
+	}
+}
+
+func TestGetEnvoyHttpFilterConfig_WithoutAuthRulesOnlyAddsRbacAllow(t *testing.T) {
+	config, err := envoy.GetEnvoyHttpFilterConfig(
+		testAuthPolicy(true),
+		model.AutoLoginConfig{Enabled: false},
+		testIdentityProviderUris(),
+		testAudiences,
+		nil,
+	)
+	require.NoError(t, err)
+
+	assert.Nil(t, config.RbacDeny)
+	assert.Equal(t, rbacconfigv3.RBAC_ALLOW, rbacRules(t, config.RbacAllow).GetAction())
+	assert.Equal(t,
+		[]*httpconnectionmanagerv3.HttpFilter{config.JwtAuthenticationHttpFilterAndClusters.JwtAuthn, config.RbacAllow},
+		config.GetHttpFilters(),
+	)
+}
+
+func TestGetEnvoyHttpFilterConfig_DisabledAuthPolicyHasNoRbacFilters(t *testing.T) {
+	authPolicy := testAuthPolicyWithAuthRules()
+	authPolicy.Spec.Enabled = false
+	config, err := envoy.GetEnvoyHttpFilterConfig(
+		authPolicy,
+		model.AutoLoginConfig{Enabled: false},
+		testIdentityProviderUris(),
+		testAudiences,
+		nil,
+	)
+	require.NoError(t, err)
+
+	assert.Nil(t, config.RbacDeny)
+	assert.Nil(t, config.RbacAllow)
+}
+
+func TestHttpFilterConfig_GetHttpFiltersSkipsNilRbacFilters(t *testing.T) {
+	deny := &httpconnectionmanagerv3.HttpFilter{Name: "deny"}
+	allow := &httpconnectionmanagerv3.HttpFilter{Name: "allow"}
+
+	for name, testCase := range map[string]struct {
+		config   envoy.HttpFilterConfig
+		expected []string
+	}{
+		"none":       {envoy.HttpFilterConfig{}, []string{}},
+		"only deny":  {envoy.HttpFilterConfig{RbacDeny: deny}, []string{"deny"}},
+		"only allow": {envoy.HttpFilterConfig{RbacAllow: allow}, []string{"allow"}},
+		"both":       {envoy.HttpFilterConfig{RbacDeny: deny, RbacAllow: allow}, []string{"deny", "allow"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, testCase.expected, filterNames(testCase.config.GetHttpFilters()))
+		})
+	}
 }
