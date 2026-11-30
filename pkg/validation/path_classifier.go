@@ -23,7 +23,8 @@ func classifyPath(path string) (pathKind, error) {
 			return 0, fmt.Errorf(errBracketsBeyondTemplateFmt, path)
 		}
 		// Exactly one '*' allowed, and it must be the last character.
-		if strings.Count(path, "*") > 1 || (path != "*" && !strings.HasSuffix(path, "*")) {
+		if strings.Count(path, legacyWildcard) > 1 ||
+			(path != MatchAllPaths && !strings.HasSuffix(path, legacyWildcard)) {
 			return 0, fmt.Errorf("invalid path: %s; '*' must appear only once, be at the end, or be '*'", path)
 		}
 		return pathKindLegacyStar, nil

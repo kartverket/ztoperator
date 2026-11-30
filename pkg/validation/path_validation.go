@@ -11,8 +11,15 @@ const (
 	errMatchAnyNotLastFmt        = "invalid or unsupported path %s. {**} is not the last operator"
 	errInvalidLiteralFmt         = "invalid or unsupported path %s. Contains segment %s with invalid string literal"
 
-	matchOneTemplate = "{*}"
-	matchAnyTemplate = "{**}"
+	// MatchAllPaths matches every path.
+	MatchAllPaths = "*"
+	// MatchOneTemplate matches exactly one path segment.
+	MatchOneTemplate = "{*}"
+	// MatchAnyTemplate matches zero or more path segments and must be the last operator in a path.
+	MatchAnyTemplate = "{**}"
+
+	// legacyWildcard is the legacy trailing wildcard, e.g. "/api*" matches every path starting with "/api".
+	legacyWildcard = "*"
 )
 
 var (
@@ -42,7 +49,7 @@ func validatePath(path string) error {
 
 	switch kind {
 	case pathKindLegacyStar:
-		plainPartOfPath := strings.TrimSuffix(path, "*")
+		plainPartOfPath := strings.TrimSuffix(path, legacyWildcard)
 		return validatePlainPathLiterals(plainPartOfPath)
 	case pathKindTemplate:
 		return validateTemplatePath(path)
@@ -86,24 +93,24 @@ func validateTemplatePath(path string) error {
 
 func validateTemplatePathSegment(path, segment string, isLastSegment bool, state *templateState) error {
 	switch {
-	case segment == matchOneTemplate:
+	case segment == MatchOneTemplate:
 		// standalone {*} segment - not allowed after {**}
 		if state.seenMatchMulti {
 			return fmt.Errorf(errMatchAnyNotLastFmt, path)
 		}
 		state.seenMatchOne = true
 
-	case segment == matchAnyTemplate:
+	case segment == MatchAnyTemplate:
 		// standalone {**} segment - not allowed after {**}
 		if state.seenMatchMulti {
 			return fmt.Errorf(errMatchAnyNotLastFmt, path)
 		}
 		state.seenMatchMulti = true
 
-	case strings.HasSuffix(segment, matchAnyTemplate):
+	case strings.HasSuffix(segment, MatchAnyTemplate):
 		// prefix{**} — a literal prefix followed by {**}, e.g. "api{**}".
 		// Not allowed after any other template operator, and must be the last segment.
-		prefix := strings.TrimSuffix(segment, matchAnyTemplate)
+		prefix := strings.TrimSuffix(segment, MatchAnyTemplate)
 		if strings.ContainsAny(prefix, "{}") {
 			return fmt.Errorf(errBracketsBeyondTemplateFmt, path)
 		}

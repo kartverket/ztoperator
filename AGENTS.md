@@ -76,6 +76,7 @@ Controller.Reconcile()
 | `pkg/resourcegenerators/` | Desired-state generators for each child resource type |
 | `pkg/resourcegenerators/envoyfilter/` | EnvoyFilter generation (OAuth2 filter + Lua filter config patches) |
 | `pkg/resourcegenerators/authorizationpolicy/` | Split into `deny/`, `ignore/`, `require/` sub-packages |
+| `pkg/authrules/` | Format-agnostic authorization `RuleSet` resolved from the scope (`Resolve`) or from raw inputs (`ResolveFrom`), plus the Istio renderers (`ToIstioAllowRules`, `ToIstioDenyRules`). Single source of authorization semantics |
 | `pkg/resourcegenerators/requestauthentication/` | RequestAuthentication generation |
 | `pkg/resourcegenerators/secret/` | Envoy Secret generation (HMAC + token secret) |
 | `pkg/luascript/` | Lua script templating (`ztoperator.lua` embedded via `//go:embed`); handles login/logout/redirect/deny-redirect logic |

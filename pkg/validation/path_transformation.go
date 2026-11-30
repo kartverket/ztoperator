@@ -19,11 +19,11 @@ func TransformPathsForIstio(validatedPaths []string) []string {
 
 func transformPathForIstio(validatedPath string) string {
 	// Return paths without {**} suffix unchanged
-	if !strings.HasSuffix(validatedPath, matchAnyTemplate) {
+	if !strings.HasSuffix(validatedPath, MatchAnyTemplate) {
 		return validatedPath
 	}
 
-	trimmedPath := strings.TrimSuffix(validatedPath, matchAnyTemplate)
+	trimmedPath := strings.TrimSuffix(validatedPath, MatchAnyTemplate)
 
 	// Return paths with {**} as final standalone segment unchanged
 	if strings.HasSuffix(trimmedPath, "/") {
@@ -33,10 +33,10 @@ func transformPathForIstio(validatedPath string) string {
 
 	// Return paths with non-standalone {**} suffix unchanged if there are other template operators in the path.
 	// Either case (changed or unchanged) will be invalid Istio syntax.
-	if strings.Contains(trimmedPath, matchOneTemplate) || strings.Contains(trimmedPath, matchAnyTemplate) {
+	if strings.Contains(trimmedPath, MatchOneTemplate) || strings.Contains(trimmedPath, MatchAnyTemplate) {
 		return validatedPath
 	}
 
 	// Transform: replace {**} suffix with *
-	return trimmedPath + "*"
+	return trimmedPath + legacyWildcard
 }
