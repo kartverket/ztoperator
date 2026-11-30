@@ -76,7 +76,7 @@ Controller.Reconcile()
 | `pkg/resourcegenerators/` | Desired-state generators for each child resource type |
 | `pkg/resourcegenerators/envoyfilter/` | EnvoyFilter generation (OAuth2 filter + Lua filter config patches) |
 | `pkg/authrules/` | Format-agnostic authorization `RuleSet` resolved from the scope (`Resolve`) or from raw inputs (`ResolveFrom`), plus the Istio renderers (`ToIstioAllowRules`, `ToIstioDenyRules`). Single source of authorization semantics |
-| `pkg/envoy/httpfilter/rbac/` | Envoy RBAC renderer for ambient (`FromRuleSet`): a DENY and an ALLOW `envoy.filters.http.rbac` filter behaving like the ones Istio generates from the AuthorizationPolicies (verified end to end by the `ambient-workload` Chainsaw test). Filters run after `jwt_authn`, DENY first. Claims are read from `jwt_authn` payload metadata under `jwt_payload` (Istio uses `payload`) |
+| `pkg/envoy/httpfilter/rbac/` | Envoy RBAC renderer for ambient (`FromRuleSet`): a DENY and an ALLOW `envoy.filters.http.rbac` filter behaving like the ones Istio generates from the AuthorizationPolicies (verified end to end by the `ambient mode` step of the Chainsaw tests). Filters run after `jwt_authn`, DENY first. Claims are read from `jwt_authn` payload metadata under `jwt_payload` (Istio uses `payload`) |
 | `pkg/resourcegenerators/authorizationpolicy/` | Split into `deny/`, `ignore/`, `require/` sub-packages; thin wrappers rendering `authrules` as Istio policies |
 | `pkg/resourcegenerators/requestauthentication/` | RequestAuthentication generation |
 | `pkg/resourcegenerators/secret/` | Envoy Secret generation (HMAC + token secret) |
@@ -172,6 +172,7 @@ RBAC permissions are declared via `+kubebuilder:rbac` comments on the `Reconcile
   - `tests.hurl` — HTTP request/response assertions
 - Shared resources: `test/resources/` (Skiperator Application, ingress configs).
 - Mock OAuth2 server provides tokens for test assertions.
+- Sidecar/ambient parity: every test with Hurl assertions has a second `ambient mode` step that runs `scripts/chainsaw-ambient.sh` to enable `ZTOPERATOR_FEATURE_ISTIO_AMBIENT` (redeploying ztoperator), switch the Application to ambient (relabel namespace, add Envoy as a native sidecar mounting `<authpolicy-name>-envoy-bootstrap` and, with autoLogin, `<authpolicy-name>-envoy-secret`) and rerun the same Hurl files. Its `cleanup` disables the flag again. Toggling the global flag relies on `make chainsaw-test-all` running test directories one at a time. New Hurl-based tests should get the same step.
 - Run all: `make chainsaw-test-all`
 - Run single: `make chainsaw-test-single dir=test/chainsaw/authpolicy/<test-name>/`
 

@@ -30,3 +30,22 @@ spec:
               --variable token="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer entraid --code entraid_client --token_name access_token)" \
               --variable wrong_token="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer idporten --code idporten_code --token_name access_token)" \
               --variable location_header="http://mock-oauth2.auth:8080/entraid/authorize?client_id=entraid_server&code_challenge="
+    - name: ambient mode
+      try:
+        - script:
+            timeout: 3m
+            content: ../../../../scripts/chainsaw-ambient.sh enable-feature
+        - script:
+            timeout: 5m
+            content: ../../../../scripts/chainsaw-ambient.sh switch-workload auth-policy
+        - script:
+            content: |
+              hurl --error-format long \
+              --insecure --test tests.hurl \
+              --variable token="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer entraid --code entraid_client --token_name access_token)" \
+              --variable wrong_token="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer idporten --code idporten_code --token_name access_token)" \
+              --variable location_header="http://mock-oauth2.auth:8080/entraid/authorize?client_id=entraid_server&code_challenge="
+      cleanup:
+        - script:
+            timeout: 3m
+            content: ../../../../scripts/chainsaw-ambient.sh disable-feature

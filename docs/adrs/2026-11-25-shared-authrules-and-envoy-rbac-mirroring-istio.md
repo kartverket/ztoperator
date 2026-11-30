@@ -27,7 +27,7 @@ Chosen option: "Shared format-agnostic rule set with two renderers", because it 
 * `pkg/envoy/httpfilter/rbac` renders the same `RuleSet` as two `envoy.filters.http.rbac` filters: DENY first, then ALLOW. The ignore and require policies are two named policies in the one ALLOW filter. An ALLOW filter with zero policies is never emitted, as it would deny everything.
 * The filters run after `jwt_authn` and before the router. Claim conditions are metadata matchers on `jwt_authn` payload metadata.
 * The matchers are ported from Istio 1.31.4, since they define the behaviour: `*` is `.+`, `x*`/`*x` are prefix/suffix matches, `{*}`/`{**}` use the URI template extension, methods match case-insensitively and a claim matches whether it is a string or a list. Structure that only exists in Istio's output (namespaced policy names, the dry-run shadow stat prefix, single-element `and`/`or` sets) is left out, and our `jwt_authn` stores the payload under `jwt_payload` instead of Istio's `payload`.
-* Behaviour is verified end to end: the `ambient-workload` Chainsaw test uses `ignoreAuthRules`, `baselineAuth` and `authRules`, with Hurl assertions mirroring those of the corresponding sidecar tests. Unit tests assert the translation of each matcher, not the exact config.
+* Behaviour is verified end to end: every Chainsaw test with Hurl assertions reruns them after switching the workload to ambient mode, so both modes must pass the same assertions. Unit tests assert the translation of each matcher, not the exact config.
 
 ### Positive Consequences
 * Sidecar and ambient authorization share the same semantics; a rule change is made once.
@@ -37,7 +37,7 @@ Chosen option: "Shared format-agnostic rule set with two renderers", because it 
 ### Negative Consequences
 * The RBAC renderer copies Istio's translation logic, so it must be re-verified on Istio upgrades.
 * Uses Envoy's deprecated metadata principal, as Istio does (`//nolint:staticcheck`).
-* Only the scenarios covered by the ambient e2e test are verified against real Envoy.
+* Only the scenarios covered by the Hurl-based Chainsaw tests are verified against real Envoy, and the ambient step roughly doubles their run time.
 
 ## Pros and Cons of the Options
 ### Duplicate the logic

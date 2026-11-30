@@ -39,3 +39,19 @@ spec:
             content: |
               hurl --error-format long \
               --insecure --test tests.hurl
+    - name: ambient mode
+      try:
+        - script:
+            timeout: 3m
+            content: ../../../../scripts/chainsaw-ambient.sh enable-feature
+        - script:
+            timeout: 5m
+            content: ../../../../scripts/chainsaw-ambient.sh switch-workload auth-policy
+        - script:
+            content: |
+              hurl --error-format long \
+              --insecure --test tests.hurl
+      cleanup:
+        - script:
+            timeout: 3m
+            content: ../../../../scripts/chainsaw-ambient.sh disable-feature
