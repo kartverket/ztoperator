@@ -14,20 +14,8 @@ spec:
     - name: ambient workload gets envoy bootstrap ConfigMap
       try:
         - script:
-            content: |
-              set -e
-              cd "$(git rev-parse --show-toplevel)"
-              if env -u KUBECONFIG make -s ensureztoperatordeployed >/dev/null 2>&1; then
-                echo "ztoperator deployed in-cluster: enabling ZTOPERATOR_FEATURE_ISTIO_AMBIENT"
-                ./bin/kubectl -n ztoperator-system set env deploy/ztoperator ZTOPERATOR_FEATURE_ISTIO_AMBIENT=true
-                ./bin/kubectl -n ztoperator-system rollout status deploy/ztoperator --timeout=150s
-              elif grep -Eq '^ZTOPERATOR_FEATURE_ISTIO_AMBIENT=true$' config/manager/base/.env; then
-                echo "ztoperator runs on host with ZTOPERATOR_FEATURE_ISTIO_AMBIENT=true"
-              else
-                echo "❌ This test is not supported when ztoperator runs on host with ZTOPERATOR_FEATURE_ISTIO_AMBIENT=false."
-                echo "   Set ZTOPERATOR_FEATURE_ISTIO_AMBIENT=true in config/manager/base/.env and restart ztoperator, or deploy it with 'make deploy'."
-                exit 1
-              fi
+            timeout: 3m
+            content: ../../../../scripts/chainsaw-ambient.sh enable-feature
         - create:
             file: application-with-envoy-extra-container.yaml
         - apply:
@@ -49,13 +37,10 @@ spec:
               hurl --error-format long \
               --insecure --test tests.hurl \
               --variable location_header="http://mock-oauth2.auth:8080/entraid/authorize?client_id=entraid_server&code_challenge=" \
-              --variable entraid_access_token="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer entraid --code entraid_client --token_name access_token)"
+              --variable entraid_access_token="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer entraid --code entraid_client --token_name access_token)" \
+              --variable entraid_token_other_client="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer entraid --code entraid_other_client --token_name access_token)" \
+              --variable entraid_token_user="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer entraid --code entraid_user --token_name access_token)"
       cleanup:
         - script:
             timeout: 3m
-            content: |
-              cd "$(git rev-parse --show-toplevel)"
-              if env -u KUBECONFIG make -s ensureztoperatordeployed >/dev/null 2>&1; then
-                ./bin/kubectl -n ztoperator-system set env deploy/ztoperator ZTOPERATOR_FEATURE_ISTIO_AMBIENT-
-                ./bin/kubectl -n ztoperator-system rollout status deploy/ztoperator --timeout=150s
-              fi
+            content: ../../../../scripts/chainsaw-ambient.sh disable-feature

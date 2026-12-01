@@ -8,6 +8,8 @@ import (
 	bootstrapv3 "github.com/envoyproxy/go-control-plane/envoy/config/bootstrap/v3"
 	corev3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	listenerv3 "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
+	rbacconfigv3 "github.com/envoyproxy/go-control-plane/envoy/config/rbac/v3"
+	rbacv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/rbac/v3"
 	httpconnectionmanagerv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/network/http_connection_manager/v3"
 	"github.com/kartverket/ztoperator/api/v1alpha1"
 	"github.com/kartverket/ztoperator/pkg/config"
@@ -204,10 +206,18 @@ func TestToEnvoyBootstrap_IngressFiltersWithAutoLoginDisabledHasExpectedHttpFilt
 		t,
 		[]string{
 			httpfilter.EnvoyExtensionHttpFilterJwtAuthentication,
+			httpfilter.EnvoyExtensionHttpFilterRbac,
 			httpfilter.EnvoyExtensionHttpFilterRouter,
 		},
 		httpFilterNames(hcm),
 	)
+}
+
+func TestToEnvoyBootstrap_IngressListenerNormalizesPathsLikeIstio(t *testing.T) {
+	bootstrap := buildBootstrap(t, model.AutoLoginConfig{Enabled: false})
+	hcm := httpConnectionManager(t, findListener(t, bootstrap, envoymodel.IngressListenerName))
+
+	assert.True(t, hcm.GetNormalizePath().GetValue())
 }
 
 func TestToEnvoyBootstrap_IngressFiltersWithAutoLoginEnabledHasExpectedHttpFilters(t *testing.T) {
@@ -219,10 +229,49 @@ func TestToEnvoyBootstrap_IngressFiltersWithAutoLoginEnabledHasExpectedHttpFilte
 			httpfilter.EnvoyExtensionHttpFilterLua,
 			httpfilter.EnvoyExtensionHttpFilterOAuth2,
 			httpfilter.EnvoyExtensionHttpFilterJwtAuthentication,
+			httpfilter.EnvoyExtensionHttpFilterRbac,
 			httpfilter.EnvoyExtensionHttpFilterRouter,
 		},
 		httpFilterNames(hcm),
 	)
+}
+
+func TestToEnvoyBootstrap_RbacDenyPrecedesAllow(t *testing.T) {
+	authPolicy := testAuthPolicy(true)
+	authPolicy.Spec.BaselineAuth = &v1alpha1.BaselineAuth{
+		Claims: []v1alpha1.Condition{{Claim: "role", Values: []string{"admin"}}},
+	}
+	authPolicy.Spec.AuthRules = &[]v1alpha1.RequestAuthRule{
+		{RequestMatcher: v1alpha1.RequestMatcher{Paths: []string{"/api/*"}}},
+	}
+	bootstrap, err := envoymodel.ToEnvoyBootstrap(
+		authPolicy,
+		model.AutoLoginConfig{Enabled: false},
+		testIdentityProviderUris(),
+		testAudiences,
+		new(testClientID),
+		testUpstreamURL,
+		testBindAddresses,
+	)
+	require.NoError(t, err)
+	hcm := httpConnectionManager(t, findListener(t, bootstrap, envoymodel.IngressListenerName))
+
+	assert.Equal(
+		t,
+		[]string{
+			httpfilter.EnvoyExtensionHttpFilterJwtAuthentication,
+			httpfilter.EnvoyExtensionHttpFilterRbac,
+			httpfilter.EnvoyExtensionHttpFilterRbac,
+			httpfilter.EnvoyExtensionHttpFilterRouter,
+		},
+		httpFilterNames(hcm),
+	)
+	denyRBAC := &rbacv3.RBAC{}
+	allowRBAC := &rbacv3.RBAC{}
+	require.NoError(t, hcm.GetHttpFilters()[1].GetTypedConfig().UnmarshalTo(denyRBAC))
+	require.NoError(t, hcm.GetHttpFilters()[2].GetTypedConfig().UnmarshalTo(allowRBAC))
+	assert.Equal(t, rbacconfigv3.RBAC_DENY, denyRBAC.GetRules().GetAction())
+	assert.Equal(t, rbacconfigv3.RBAC_ALLOW, allowRBAC.GetRules().GetAction())
 }
 
 func TestToEnvoyBootstrap_IngressRoutesToUpstreamCluster(t *testing.T) {

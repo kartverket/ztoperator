@@ -10,6 +10,25 @@ spec:
     scopes:
       - openid
   enabled: true
+  ignoreAuthRules:
+    - paths:
+        - /public*
+      methods:
+        - GET
+  baselineAuth:
+    claims:
+      - claim: role
+        values:
+          - entraid_role
+  authRules:
+    - paths:
+        - /api*
+      methods:
+        - POST
+      when:
+        - claim: role
+          values:
+            - entra_user_role
   oAuthCredentials:
     clientIDKey: CLIENT_ID
     clientSecretKey: CLIENT_SECRET

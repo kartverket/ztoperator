@@ -4,6 +4,25 @@ metadata:
   name: auth-policy
 spec:
   enabled: true
+  ignoreAuthRules:
+    - paths:
+        - /public*
+      methods:
+        - GET
+  baselineAuth:
+    claims:
+      - claim: role
+        values:
+          - entraid_role
+  authRules:
+    - paths:
+        - /api*
+      methods:
+        - POST
+      when:
+        - claim: role
+          values:
+            - entra_user_role
   allowedAudiences:
     - value: entraid_server
   oAuthCredentials:

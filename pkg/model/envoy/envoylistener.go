@@ -71,6 +71,9 @@ func ingressListener(
 		bindAddress,
 		&httpconnectionmanagerv3.HttpConnectionManager{
 			StatPrefix: IngressListenerName,
+			// Resolve dot segments before the filters match on the path, like Istio's default BASE normalization.
+			// Otherwise e.g. /public/../admin matches an ignored /public* rule but reaches /admin in the application.
+			NormalizePath: wrapperspb.Bool(true),
 			HttpFilters: append(
 				append([]*httpconnectionmanagerv3.HttpFilter{}, filters...),
 				router,

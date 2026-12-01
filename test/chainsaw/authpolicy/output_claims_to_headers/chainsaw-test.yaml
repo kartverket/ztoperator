@@ -25,3 +25,20 @@ spec:
               hurl --error-format long \
               --insecure --test tests.hurl \
               --variable token="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer maskinporten --code maskinporten_code --token_name access_token)"
+    - name: ambient mode
+      try:
+        - script:
+            timeout: 3m
+            content: ../../../../scripts/chainsaw-ambient.sh enable-feature
+        - script:
+            timeout: 5m
+            content: ../../../../scripts/chainsaw-ambient.sh switch-workload auth-policy
+        - script:
+            content: |
+              hurl --error-format long \
+              --insecure --test tests.hurl \
+              --variable token="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer maskinporten --code maskinporten_code --token_name access_token)"
+      cleanup:
+        - script:
+            timeout: 3m
+            content: ../../../../scripts/chainsaw-ambient.sh disable-feature

@@ -38,3 +38,30 @@ spec:
             content: |
               hurl --error-format long \
               --insecure --test tests-without-post-logout-redirect.hurl
+    - name: ambient mode
+      try:
+        - script:
+            timeout: 3m
+            content: ../../../../scripts/chainsaw-ambient.sh enable-feature
+        - update:
+            file: authpolicy-with-post-logout-redirect.yaml
+        - script:
+            timeout: 5m
+            content: ../../../../scripts/chainsaw-ambient.sh switch-workload auth-policy
+        - script:
+            content: |
+              hurl --error-format long \
+              --insecure --test tests-with-post-logout-redirect.hurl
+        - update:
+            file: authpolicy-without-post-logout-redirect.yaml
+        - script:
+            timeout: 5m
+            content: ../../../../scripts/chainsaw-ambient.sh restart-workload auth-policy
+        - script:
+            content: |
+              hurl --error-format long \
+              --insecure --test tests-without-post-logout-redirect.hurl
+      cleanup:
+        - script:
+            timeout: 3m
+            content: ../../../../scripts/chainsaw-ambient.sh disable-feature
