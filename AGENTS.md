@@ -209,7 +209,7 @@ The Lua script (`pkg/luascript/ztoperator.lua`) is embedded at compile time via 
 - **RFC 8707**: `acceptedResources` implements Resource Indicators for audience-restricted access tokens.
 - **RP-Initiated Logout**: `autoLogin.logoutPath` triggers redirect to the IdP's `end_session_endpoint`.
 - **Known Norwegian IdPs**: ID-porten, Ansattporten (hardcoded well-known URIs in CRD CEL validation to enforce `acceptedResources`).
-- **Configured Discovery Documents**: every allowed provider supplies `issuer`, `tokenEndpoint`, and `jwksURI`; `authorizationEndpoint` is required when auto-login is enabled, `endSessionEndpoint` is optional (enables RP-initiated logout) and `privateKeyJwtAssertionAudience` is required when an `AuthPolicy` sets `oAuthCredentials.privateJwkKey`. The AuthPolicy webhook enforces both.
+- **Configured Discovery Documents**: every allowed provider supplies `issuer`, `tokenEndpoint`, and `jwksURI`; `authorizationEndpoint` is required when auto-login is enabled, `endSessionEndpoint` is optional (enables RP-initiated logout and is required when an `AuthPolicy` sets `autoLogin.postLogoutRedirectUri`) and `privateKeyJwtAssertionAudience` is required when an `AuthPolicy` sets `oAuthCredentials.privateJwkKey`. The AuthPolicy webhook enforces these requirements.
 
 ### Skiperator Integration
 

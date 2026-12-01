@@ -78,6 +78,14 @@ func validateProviderCapabilities(authPolicy *ztoperatorv1alpha1.AuthPolicy, pro
 			authPolicy.Spec.WellKnownURI,
 		)
 	}
+	if authPolicy.Spec.AutoLogin != nil && authPolicy.Spec.AutoLogin.PostLogoutRedirectURI != nil &&
+		provider.EndSessionEndpoint == "" {
+		return fmt.Errorf(
+			"spec.wellKnownURI %q is for an OAuth provider which does not support RP-initiated logout, "+
+				"so spec.autoLogin.postLogoutRedirectUri cannot be specified",
+			authPolicy.Spec.WellKnownURI,
+		)
+	}
 	if authPolicy.Spec.OAuthCredentials != nil && authPolicy.Spec.OAuthCredentials.PrivateJwkKey != "" &&
 		provider.PrivateKeyJwtAssertionAudience == "" {
 		return fmt.Errorf(

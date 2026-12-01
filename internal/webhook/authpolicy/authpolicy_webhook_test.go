@@ -95,6 +95,41 @@ var _ = Describe("AuthPolicy validator", func() {
 		Expect(err).NotTo(HaveOccurred())
 	})
 
+	It("rejects a post logout redirect URI when the provider has no end session endpoint", func() {
+		authPolicy := validWebhookAuthPolicy()
+		authPolicy.Spec.WellKnownURI = webhookPrivateKeyJwtURI
+		authPolicy.Spec.AutoLogin = &ztoperatorv1alpha1.AutoLogin{
+			Enabled:               true,
+			PostLogoutRedirectURI: new("https://app.example.com/logged-out"),
+		}
+		authPolicy.Spec.OAuthCredentials = &ztoperatorv1alpha1.OAuthCredentials{
+			SecretRef:       "oauth-credentials",
+			ClientIDKey:     "client-id",
+			ClientSecretKey: "client-secret",
+		}
+
+		_, err := validator.ValidateCreate(context.Background(), authPolicy)
+
+		Expect(err).To(MatchError(ContainSubstring("does not support RP-initiated logout")))
+	})
+
+	It("accepts a post logout redirect URI when the provider has an end session endpoint", func() {
+		authPolicy := validWebhookAuthPolicy()
+		authPolicy.Spec.AutoLogin = &ztoperatorv1alpha1.AutoLogin{
+			Enabled:               true,
+			PostLogoutRedirectURI: new("https://app.example.com/logged-out"),
+		}
+		authPolicy.Spec.OAuthCredentials = &ztoperatorv1alpha1.OAuthCredentials{
+			SecretRef:       "oauth-credentials",
+			ClientIDKey:     "client-id",
+			ClientSecretKey: "client-secret",
+		}
+
+		_, err := validator.ValidateCreate(context.Background(), authPolicy)
+
+		Expect(err).NotTo(HaveOccurred())
+	})
+
 	It("rejects a private JWK when the provider does not support private_key_jwt", func() {
 		authPolicy := validWebhookAuthPolicy()
 		authPolicy.Spec.AutoLogin = &ztoperatorv1alpha1.AutoLogin{Enabled: true}
