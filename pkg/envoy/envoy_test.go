@@ -23,6 +23,7 @@ const (
 	testTokenURI         = "https://token.example.com/oauth2/token"
 	testAuthorizationURI = "https://issuer.example.com/authorize"
 	testClientID         = "my-client-id"
+	testAuthType         = oauth2v3.OAuth2Config_URL_ENCODED_BODY
 )
 
 var testAudiences = []string{"my-audience"}
@@ -117,6 +118,9 @@ func TestGetEnvoyHttpFilterConfig_ReturnsNothingWhenAuthPolicyDisabled(t *testin
 				testIdentityProviderUris(),
 				testAudiences,
 				new(testClientID),
+				testAuthType,
+				nil,
+				"/tmp/istio",
 			)
 			require.NoError(t, err)
 
@@ -134,6 +138,9 @@ func TestGetEnvoyHttpFilterConfig_AutoLoginDisabled(t *testing.T) {
 		testIdentityProviderUris(),
 		testAudiences,
 		nil, // client ID is not resolved when auto login is disabled
+		testAuthType,
+		nil,
+		"/tmp/istio",
 	)
 	require.NoError(t, err)
 
@@ -161,6 +168,9 @@ func TestGetEnvoyHttpFilterConfig_AutoLoginEnabled(t *testing.T) {
 		testIdentityProviderUris(),
 		testAudiences,
 		new(testClientID),
+		testAuthType,
+		nil,
+		"/tmp/istio",
 	)
 	require.NoError(t, err)
 
@@ -190,6 +200,9 @@ func TestGetEnvoyHttpFilterConfig_GroupsFiltersAndClusters(t *testing.T) {
 		testIdentityProviderUris(),
 		testAudiences,
 		new(testClientID),
+		testAuthType,
+		nil,
+		"/tmp/istio",
 	)
 	require.NoError(t, err)
 
@@ -223,6 +236,9 @@ func TestGetEnvoyHttpFilterConfig_ContainsNoNilFiltersOrClusters(t *testing.T) {
 				testIdentityProviderUris(),
 				testAudiences,
 				new(testClientID),
+				testAuthType,
+				nil,
+				"/tmp/istio",
 			)
 			require.NoError(t, err)
 			assert.NotContains(t, config.GetHttpFilters(), (*httpconnectionmanagerv3.HttpFilter)(nil))
@@ -240,6 +256,9 @@ func TestGetEnvoyHttpFilterConfig_NeverContainsRouterFilter(t *testing.T) {
 			testIdentityProviderUris(),
 			testAudiences,
 			new(testClientID),
+			testAuthType,
+			nil,
+			"/tmp/istio",
 		)
 		require.NoError(t, err)
 		assert.NotContains(t, filterNames(config.GetHttpFilters()), httpfilter.EnvoyExtensionHttpFilterRouter)
@@ -253,6 +272,9 @@ func TestGetEnvoyHttpFilterConfigFilters_ReferenceExistingClusters(t *testing.T)
 		testIdentityProviderUris(),
 		testAudiences,
 		new(testClientID),
+		testAuthType,
+		nil,
+		"/tmp/istio",
 	)
 	require.NoError(t, err)
 	httpFilters := config.GetHttpFilters()
@@ -290,6 +312,9 @@ func TestGetEnvoyHttpFilterConfig_OutputClaimToHeaders(t *testing.T) {
 		t.Helper()
 		config, err := envoy.GetEnvoyHttpFilterConfig(
 			authPolicy, model.AutoLoginConfig{}, testIdentityProviderUris(), testAudiences, nil,
+			testAuthType,
+			nil,
+			"/tmp/istio",
 		)
 		require.NoError(t, err)
 		jwtAuthn := &jwtauthnv3.JwtAuthentication{}
@@ -329,6 +354,9 @@ func TestGetEnvoyHttpFilterConfig_FailsWhenAutoLoginEnabledWithoutClientID(t *te
 		testIdentityProviderUris(),
 		testAudiences,
 		nil,
+		testAuthType,
+		nil,
+		"/tmp/istio",
 	)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "client ID")
@@ -361,6 +389,9 @@ func TestGetEnvoyHttpFilterConfig_AuthRulesAddRbacDenyBeforeRbacAllow(t *testing
 			testIdentityProviderUris(),
 			testAudiences,
 			new(testClientID),
+			testAuthType,
+			nil,
+			"/tmp/istio",
 		)
 		require.NoError(t, err)
 
@@ -397,6 +428,9 @@ func TestGetEnvoyHttpFilterConfig_WithoutAuthRulesOnlyAddsRbacAllow(t *testing.T
 		testIdentityProviderUris(),
 		testAudiences,
 		nil,
+		testAuthType,
+		nil,
+		"/tmp/istio",
 	)
 	require.NoError(t, err)
 
@@ -417,6 +451,9 @@ func TestGetEnvoyHttpFilterConfig_DisabledAuthPolicyHasNoRbacFilters(t *testing.
 		testIdentityProviderUris(),
 		testAudiences,
 		nil,
+		testAuthType,
+		nil,
+		"/tmp/istio",
 	)
 	require.NoError(t, err)
 

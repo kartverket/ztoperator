@@ -481,6 +481,23 @@ func TestGeneratedLuaScript_NilEndSessionURI_LogoutRedirectSkipped(t *testing.T)
 	assert.Equal(t, "https://other.example.com/somewhere", headers["location"])
 }
 
+func TestGeneratedLuaScript_NilEndSessionURI_RedirectWithQueryUnmodified(t *testing.T) {
+	idpUris := defaultIdpUris()
+	idpUris.EndSessionURI = nil
+	autoLoginConfig := defaultAutoLoginConfig()
+	autoLoginConfig.PostLogoutRedirectURI = helperfunctions.Ptr("https://example.com/logged-out")
+
+	script := luascript.GenerateLuaScript(defaultAuthPolicy(), autoLoginConfig, idpUris)
+
+	location := "https://other.example.com/somewhere?a=1&a=2&b=&c=3"
+	headers := runOnResponse(t, script, map[string]string{
+		":status":  "302",
+		"location": location,
+	})
+
+	assert.Equal(t, location, headers["location"])
+}
+
 func TestGeneratedLuaScript_OnRequest_LogoutPath_CrossSiteIsRejected(t *testing.T) {
 	script := luascript.GenerateLuaScript(defaultAuthPolicy(), defaultAutoLoginConfig(), defaultIdpUris())
 
