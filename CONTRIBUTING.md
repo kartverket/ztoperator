@@ -68,13 +68,6 @@ or run a single test with
 make chainsaw-test-single dir=<TEST FOLDER>
 ```
 
-## Generating API documentation
-Documentation is generated using
-```
-make docs
-```
-The generated documentation will be a `api-docs.md` file in the root folder of the project.
-
 ## Git Conventions
 
 ### Commit Strategy
