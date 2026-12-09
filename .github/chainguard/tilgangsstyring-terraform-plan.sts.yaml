@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/octo-sts/app/refs/heads/main/pkg/octosts/octosts.TrustPolicy.json
+issuer: https://token.actions.githubusercontent.com
+subject: repo:kartverket/tilgangsstyring-terraform:pull_request
+claim_pattern:
+  event_name: pull_request
+  job_workflow_ref: kartverket/tilgangsstyring-terraform/\.github/workflows/provision-repository-settings\.yaml@refs/pull/[0-9]+/merge
+
+permissions:
+  administration: read
+  pages: read
+  members: read
