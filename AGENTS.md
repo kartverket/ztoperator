@@ -144,7 +144,7 @@ type Scope struct {
 
 When modifying `api/v1alpha1/authpolicy_types.go`:
 1. Add appropriate `+kubebuilder:validation:*` markers for validation.
-2. Run `make generate` to regenerate CRD manifests (`config/crd/bases/`) and `zz_generated.deepcopy.go`.
+2. Run `mise run generate` to regenerate CRD manifests (`config/crd/bases/`) and `zz_generated.deepcopy.go`.
 3. Update `examples/example.yaml` if the change affects user-facing fields.
 4. Add Chainsaw e2e tests for new behavior.
 
@@ -158,7 +158,7 @@ RBAC permissions are declared via `+kubebuilder:rbac` comments on the `Reconcile
 
 - Framework: envtest + Ginkgo/Gomega (BDD-style).
 - Suite setup in `internal/controller/suite_test.go`: bootstraps envtest with CRDs from `config/crd/bases/`, registers Istio + ztoperator schemes.
-- Run: `make test`
+- Run: `mise run test`
 - Tests use a real API server (envtest) but no real cluster.
 
 ### End-to-End Tests (Chainsaw + Hurl)
@@ -171,10 +171,11 @@ RBAC permissions are declared via `+kubebuilder:rbac` comments on the `Reconcile
   - `authpolicy.yaml` — the AuthPolicy under test
   - `tests.hurl` — HTTP request/response assertions
 - Shared resources: `test/resources/` (Skiperator Application, ingress configs).
-- Mock OAuth2 server provides tokens for test assertions.
-- Sidecar/ambient parity: every test with Hurl assertions has a second `ambient mode` step that runs `scripts/chainsaw-ambient.sh` to enable `ZTOPERATOR_FEATURE_ISTIO_AMBIENT` (redeploying ztoperator), switch the Application to ambient (relabel namespace, add Envoy as a native sidecar mounting `<authpolicy-name>-envoy-bootstrap` and, with autoLogin, `<authpolicy-name>-envoy-secret`) and rerun the same Hurl files. Its `cleanup` disables the flag again. Toggling the global flag relies on `make chainsaw-test-all` running test directories one at a time. New Hurl-based tests should get the same step.
-- Run all: `make chainsaw-test-all`
-- Run single: `make chainsaw-test-single dir=test/chainsaw/authpolicy/<test-name>/`
+- Mock OAuth2 server provides tokens for test assertions. Its issuers and token claims are configured in `config/local/mock-oauth2/config.json`.
+- Sidecar/ambient parity: every test with Hurl assertions has a second `ambient mode` step that runs `scripts/chainsaw-ambient.sh` to enable `ZTOPERATOR_FEATURE_ISTIO_AMBIENT` (redeploying ztoperator), switch the Application to ambient (relabel namespace, add Envoy as a native sidecar mounting `<authpolicy-name>-envoy-bootstrap` and, with autoLogin, `<authpolicy-name>-envoy-secret`) and rerun the same Hurl files. Its `cleanup` disables the flag again. Toggling the global flag relies on `mise run chainsaw:test-all` running the tests one at a time (`--parallel 1`). New Hurl-based tests should get the same step.
+- Run all: `mise run chainsaw:test-all`
+- Run single: `mise run chainsaw:test-single test/chainsaw/authpolicy/<test-name>`
+- The tests reach the cluster through a port-forward of the Istio ingress gateway to `127.0.0.1:8443` (started by `mise run expose-ingress`, which the Chainsaw tasks depend on) and get tokens from mock-oauth2 with `scripts/get-mock-oauth2-token.sh`.
 
 ### Test Naming
 
@@ -217,7 +218,7 @@ Ztoperator works alongside Skiperator (`skiperator.kartverket.no/v1alpha1`):
 - Skiperator's `Application` CRD manages pod lifecycle (deployments, services, ingress).
 - AuthPolicy targets Skiperator-managed pods via label selectors.
 - The `examples/example.yaml` shows both an `Application` and an `AuthPolicy` working together.
-- Skiperator is installed in the local dev environment via `make skiperator` / `scripts/install-skiperator.sh`.
+- Skiperator is installed in the local dev environment via `mise run skiperator:deploy` from `config/local/skiperator` (webhooks disabled). It and the prometheus-operator and liberator CRDs it needs are fetched from upstream URLs in `config/local/skiperator/{,crd/}kustomization.yaml`; the versions in those URLs are the single source of truth, updated with `mise run skiperator:update <version> [--liberator <commit>]`.
 
 ### Mounting the Envoy Secret in the Istio Sidecar
 
@@ -231,36 +232,40 @@ Both webhooks only apply to Skiperator-managed pods with a `ztoperator.kartverke
 
 ### Environment Setup
 
-- **Flox**: Development environment manager (`.flox/env/manifest.toml`). `flox activate` sets up everything.
-- **Kind**: Local Kubernetes cluster (`kind-ztoperator` context).
-- Components installed locally: Istio, cert-manager, Skiperator, mock-oauth2-server.
-- Local config: `config/manager/base/.env` holds `ZTOPERATOR_GIT_REF`; `config/manager/base/oauth-providers.json` holds `ZTOPERATOR_ALLOWED_OAUTH_PROVIDERS` (multiline JSON). It is the single source for `make deploy` (kustomize `configMapGenerator` `files:`), `make run-local` and the IDE run config (both via `scripts/local-env.sh`), and the envtest suite in `internal/controller`. Other Go tests define their own hermetic providers.
-- IDE run configs: `.run/Ztoperator.run.xml`, `.run/Setup.run.xml` (JetBrains GoLand/IntelliJ).
+- **mise**: Installs Go (from `go.mod`) and all tools, and runs the tasks (`mise.toml`, file tasks in `mise-tasks/`, sourcing `scripts/lib.sh`). Tool downloads are pinned in `mise.lock` (Linux + macOS); run `mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64` after changing a version in `mise.toml` or bumping the go directive, `istio.io/client-go` (istioctl) or `sigs.k8s.io/controller-runtime` (setup-envtest) in `go.mod`. Always invoke tasks as `mise run <task>`: `generate`, `fmt`, `install` and `uninstall` clash with built-in mise commands. Never use `exec()` in mise templates to call mise-managed tools (it recurses through the shims); use `read_file()` like the `[vars]` in `mise.toml`.
+- **Kind**: Local Kubernetes cluster (`kind-ztoperator` context). Tasks always pass `--context "$KUBECONTEXT"`; `KIND_CLUSTER_NAME` and `KUBECONTEXT` can be overridden in a gitignored `mise.local.toml`.
+- Components installed locally: Istio, cert-manager, Gateway API CRDs, Skiperator, mock-oauth2-server. Their versions are `[vars]` in `mise.toml`, except Skiperator and its CRDs (URLs in `config/local/skiperator`); Istio follows `istio.io/client-go` in `go.mod`. Local-only manifests live in `config/local/`.
+- Component tasks are idempotent: kubectl-applied resources are always applied server-side, while kind, Istio and the gateway Helm release are skipped when they are at the desired version and ready. `mise run setup` runs them in parallel, ordered by `wait_for`; run on their own, they fail with a hint to run `mise run setup` if a prerequisite is missing.
+- Local config: `config/manager/base/.env` holds `ZTOPERATOR_GIT_REF`; `config/manager/base/oauth-providers.json` holds `ZTOPERATOR_ALLOWED_OAUTH_PROVIDERS` (multiline JSON). It is the single source for `mise run deploy` (kustomize `configMapGenerator` `files:`), `mise run dev:run` and the IDE run config (both via `scripts/local-env.sh`), and the envtest suite in `internal/controller`. Other Go tests define their own hermetic providers.
+- IDE run configs: `.run/Ztoperator.run.xml`, `.run/Setup.run.xml` (JetBrains GoLand/IntelliJ). Setup runs `scripts/install-mise.sh run dev:prepare`. mise's postinstall hook runs `scripts/setup-ide.sh`, which points the IDE at the mise-installed Go SDK.
 
-### Key Make Targets
+### Key mise Tasks
 
-| Target | What it does |
+| Task | What it does |
 |---|---|
-| `make local` | Full local environment setup (cluster + all dependencies) |
-| `make run-local` | Run operator from host machine |
-| `make build` | Generate + fmt + vet + compile the manager binary |
-| `make deploy` | Build image, deploy operator to kind cluster |
-| `make generate` | Regenerate CRDs, RBAC, DeepCopy code |
-| `make test` | Run envtest/Ginkgo unit+integration tests |
-| `make lint` | Run golangci-lint |
-| `make lint-fix` | Run golangci-lint and auto-fix issues |
-| `make chainsaw-test-all` | Run all Chainsaw e2e tests |
-| `make chainsaw-test-single dir=<path>` | Run a single Chainsaw test directory |
-| `make clean` | Delete kind cluster |
+| `mise run setup` | Full local environment setup (cluster + all dependencies + ztoperator CRDs), idempotent |
+| `mise run dev:run` | Run operator from host machine (after `dev:prepare`) |
+| `mise run build` | Generate + fmt + vet + compile the manager binary |
+| `mise run deploy` | Build image, deploy operator to kind cluster |
+| `mise run undeploy` | Remove the deployed operator |
+| `mise run generate` | Regenerate CRDs, RBAC, DeepCopy code (skipped when sources and outputs are unchanged) |
+| `mise run test` | Run envtest/Ginkgo unit+integration tests |
+| `mise run lint` | Run golangci-lint |
+| `mise run lint:fix` | Run golangci-lint and auto-fix issues |
+| `mise run chainsaw:test-all` | Run all Chainsaw e2e tests |
+| `mise run chainsaw:test-single <path>` | Run a single Chainsaw test directory |
+| `mise run cluster:delete` | Delete kind cluster |
+
+Run `mise tasks` for the full list (`mise tasks --hidden` includes the checks used by other tasks).
 
 ### Verification Workflow
 
 After making code changes, run the following in order:
 
-1. **If `api/v1alpha1/` types changed**: `make generate`
-2. **Compile check**: `make build`
-3. **Unit tests**: `make test`
-4. **Lint**: `make lint` (use `make lint-fix` to auto-fix formatting issues)
+1. **If `api/v1alpha1/` types changed**: `mise run generate`
+2. **Compile check**: `mise run build`
+3. **Unit tests**: `mise run test`
+4. **Lint**: `mise run lint` (use `mise run lint:fix` to auto-fix formatting issues)
 
 ## Git Conventions
 
@@ -280,7 +285,7 @@ See [CONTRIBUTING.md#managing-dependencies-and-patching-vulnerabilities](CONTRIB
 
 ## Important Constraints
 
-1. **Never manually edit** `config/crd/bases/` or `zz_generated.deepcopy.go` — these are generated by `make generate`.
+1. **Never manually edit** `config/crd/bases/` or `zz_generated.deepcopy.go` — these are generated by `mise run generate`.
 2. **EnvoyFilter is alpha API** (`networking.istio.io/v1alpha3`) — it may change across Istio versions.
 3. **DENY AuthorizationPolicies take precedence** over ALLOW — ordering matters in Istio's policy evaluation.
 4. **The Lua script is embedded at compile time** — changes to `pkg/luascript/ztoperator.lua` require recompilation.
