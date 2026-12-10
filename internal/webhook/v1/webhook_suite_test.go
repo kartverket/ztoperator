@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"testing"
@@ -22,6 +21,7 @@ import (
 	"github.com/kartverket/ztoperator/pkg/validation"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/scheme"
@@ -33,6 +33,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
+	"sigs.k8s.io/kustomize/api/krusty"
+	"sigs.k8s.io/kustomize/kyaml/filesys"
+	"sigs.k8s.io/yaml"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -52,8 +55,6 @@ var (
 	k8sClient client.Client
 	cfg       *k8srest.Config
 	testEnv   *envtest.Environment
-
-	webhookManifestsDir string
 )
 
 func TestAPIs(t *testing.T) {
@@ -96,7 +97,7 @@ var _ = BeforeSuite(func() {
 	err = config.Load()
 	Expect(err).NotTo(HaveOccurred())
 
-	webhookManifestsDir, err = buildWebhookManifestsWithKustomize()
+	mutatingWebhooks, validatingWebhooks, err := buildWebhookConfigurationsWithKustomize()
 	Expect(err).NotTo(HaveOccurred())
 
 	// +kubebuilder:scaffold:scheme
@@ -110,7 +111,8 @@ var _ = BeforeSuite(func() {
 		ErrorIfCRDPathMissing: true,
 
 		WebhookInstallOptions: envtest.WebhookInstallOptions{
-			Paths: []string{webhookManifestsDir},
+			MutatingWebhooks:   mutatingWebhooks,
+			ValidatingWebhooks: validatingWebhooks,
 		},
 	}
 
@@ -198,24 +200,43 @@ func getFirstFoundEnvTestBinaryDir() string {
 	return ""
 }
 
-// buildWebhookManifestsWithKustomize uses the Makefile target to build the webhook manifests with Kustomize.
-// This is done to include namespace selectors and object conditions in the webhook configuration we test against.
-func buildWebhookManifestsWithKustomize() (string, error) {
-	repoRoot := filepath.Join("..", "..", "..")
-	outDir := filepath.Join(repoRoot, "webhook-tests")
-
-	cmd := exec.Command("make", "-C", repoRoot, "webhook-test-manifests")
-	out, err := cmd.CombinedOutput()
+// buildWebhookConfigurationsWithKustomize builds config/webhook with Kustomize, like it is deployed, so the tests run
+// against the namespace selectors and match conditions added by its patches.
+func buildWebhookConfigurationsWithKustomize() (
+	[]*admissionregistrationv1.MutatingWebhookConfiguration,
+	[]*admissionregistrationv1.ValidatingWebhookConfiguration,
+	error,
+) {
+	resources, err := krusty.MakeKustomizer(krusty.MakeDefaultOptions()).
+		Run(filesys.MakeFsOnDisk(), filepath.Join("..", "..", "..", "config", "webhook"))
 	if err != nil {
-		return "", fmt.Errorf("failed to build webhook test manifests via make: %w, output: %s", err, string(out))
+		return nil, nil, fmt.Errorf("failed to build config/webhook with kustomize: %w", err)
 	}
 
-	manifestPath := filepath.Join(outDir, "webhook-manifests.yaml")
-	if _, err := os.Stat(manifestPath); err != nil {
-		return "", fmt.Errorf("expected manifest file %s was not created: %w", manifestPath, err)
+	var mutatingWebhooks []*admissionregistrationv1.MutatingWebhookConfiguration
+	var validatingWebhooks []*admissionregistrationv1.ValidatingWebhookConfiguration
+	for _, resource := range resources.Resources() {
+		manifest, err := resource.AsYAML()
+		if err != nil {
+			return nil, nil, fmt.Errorf("failed to render %s: %w", resource.CurId(), err)
+		}
+		switch resource.GetKind() {
+		case "MutatingWebhookConfiguration":
+			webhookConfiguration := &admissionregistrationv1.MutatingWebhookConfiguration{}
+			if err := yaml.Unmarshal(manifest, webhookConfiguration); err != nil {
+				return nil, nil, fmt.Errorf("failed to decode %s: %w", resource.CurId(), err)
+			}
+			mutatingWebhooks = append(mutatingWebhooks, webhookConfiguration)
+		case "ValidatingWebhookConfiguration":
+			webhookConfiguration := &admissionregistrationv1.ValidatingWebhookConfiguration{}
+			if err := yaml.Unmarshal(manifest, webhookConfiguration); err != nil {
+				return nil, nil, fmt.Errorf("failed to decode %s: %w", resource.CurId(), err)
+			}
+			validatingWebhooks = append(validatingWebhooks, webhookConfiguration)
+		}
 	}
 
-	return outDir, nil
+	return mutatingWebhooks, validatingWebhooks, nil
 }
 
 func getWebhookNamespace(name string, webhookEnabled bool) *corev1.Namespace {
