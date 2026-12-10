@@ -1,0 +1,231 @@
+# Tools and tasks for developing ztoperator. Run `mise tasks` to list the tasks and `mise run <task>` to run one.
+# Always use `mise run`: generate, fmt, install and uninstall are also built-in mise commands.
+# See CONTRIBUTING.md for how to get started.
+min_version = "2026.12.6"
+
+[settings]
+lockfile = true
+# Go is installed at the version of the go directive in go.mod.
+idiomatic_version_file_enable_tools = ["go"]
+
+[hooks]
+# Points GoLand/IntelliJ at the mise-installed Go SDK (see scripts/setup-ide.sh).
+postinstall = "./scripts/setup-ide.sh"
+
+# Override these in a mise.local.toml (gitignored) to use another kind cluster.
+[env]
+KIND_CLUSTER_NAME = "ztoperator"
+KUBECONTEXT = "kind-ztoperator"
+
+# Versions of the components in the local kind cluster. Pinned without a "v" prefix. Skiperator, its prometheus-operator
+# CRDs and the liberator CRDs are versioned by the URLs in config/local/skiperator (see `mise run skiperator:update`).
+# cert-manager and Gateway API follow the versions Skiperator builds against: `mise run skiperator:update` fails if
+# cert_manager_version or gateway_api_version differ from Skiperator's go.mod.
+[vars]
+kubernetes_version = "1.35.8"
+kind_node_image = "kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0"
+cert_manager_version = "1.21.3"
+gateway_api_version = "1.7.0"
+# Istio and envtest follow the Go dependencies, so that tests run against the versions the operator is built with.
+# read_file instead of exec: exec would call the mise shims recursively.
+istio_version = "{{ read_file(path='go.mod') | split(pat='istio.io/client-go v') | nth(n=1) | split(pat='\n') | first | trim }}"
+controller_runtime_version = "{{ read_file(path='go.mod') | split(pat='sigs.k8s.io/controller-runtime v') | nth(n=1) | split(pat='\n') | first | trim }}"
+# envtest runs the Kubernetes minor version of k8s.io/api, e.g. v0.37.3 -> 1.37.
+envtest_kubernetes_version = "1.{{ read_file(path='go.mod') | split(pat='k8s.io/api v0.') | nth(n=1) | split(pat='.') | first }}"
+
+# After changing a version here or bumping istio.io/client-go, sigs.k8s.io/controller-runtime or the go directive in
+# go.mod, update mise.lock for all platforms:
+#   mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64
+[tools]
+kubectl = "{{ vars.kubernetes_version }}"
+istioctl = "{{ vars.istio_version }}"
+setup-envtest = "{{ vars.controller_runtime_version }}"
+kind = "0.33.0"
+golangci-lint = "2.16.0"
+helm = "4.3.3"
+jq = "1.8.2"
+hurl = "6.1.1"
+"aqua:kyverno/chainsaw" = "0.2.15"
+# Not used by any task, but handy when working with the cluster.
+k9s = "0.60.0"
+kubectx = "0.11.0"
+"github:txn2/kubefwd" = "1.25.18"
+"aqua:kubernetes-sigs/cloud-provider-kind" = "0.12.0"
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Code
+# ---------------------------------------------------------------------------------------------------------------------
+# generate and envtest are file tasks in mise-tasks/.
+
+[tasks.fmt]
+description = "Run go fmt against code"
+run = "go fmt ./..."
+
+[tasks.vet]
+description = "Run go vet against code"
+run = "go vet ./..."
+
+[tasks.lint]
+description = "Run golangci-lint"
+run = "golangci-lint run --config .golangci.yml"
+
+[tasks."lint:fix"]
+description = "Run golangci-lint and fix the issues it can"
+run = "golangci-lint run --fix --config .golangci.yml"
+
+[tasks.build]
+description = "Build the manager binary"
+depends = ["generate"]
+run = [{ task = "fmt" }, { task = "vet" }, "go build -o bin/ztoperator cmd/main.go"]
+
+[tasks.test]
+shell = "bash -c -o errexit -o pipefail"
+description = "Run the Go tests (envtest)"
+depends = ["generate"]
+env = { ENVTEST_KUBERNETES_VERSION = "{{ vars.envtest_kubernetes_version }}" }
+run = '''
+assets="$(./mise-tasks/envtest)"
+KUBEBUILDER_ASSETS="$assets" go test $(go list ./...) -coverprofile cover.out
+'''
+
+[tasks.docker-build]
+shell = "bash -c -o errexit -o pipefail"
+description = "Build the ztoperator:latest image (set CONTAINER_TOOL to use e.g. podman)"
+# Without a provenance attestation, which differs on every build, an unchanged image keeps its ID (see deploy)
+run = '"${CONTAINER_TOOL:-docker}" build --provenance=false -t ztoperator:latest .'
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Local cluster
+# ---------------------------------------------------------------------------------------------------------------------
+# The components are file tasks in mise-tasks/. They can be rerun on their own, but expect the components they build on
+# to be installed. `setup` installs everything, in parallel where possible (see wait_for in each task).
+
+[tasks.setup]
+shell = "bash -c -o errexit -o pipefail"
+description = "Set up the local kind cluster with all dependencies and ztoperator's CRDs (idempotent)"
+depends = [
+  "cluster:create",
+  "ztoperator-namespace",
+  "cert-manager:deploy",
+  "gateway-api:deploy",
+  "istio:install",
+  "istio:gateways",
+  "skiperator:deploy",
+  "mock-oauth2:deploy",
+  "manifests:install",
+]
+run = 'echo "✅  Local cluster $KUBECONTEXT is set up"'
+
+[tasks."cluster:delete"]
+shell = "bash -c -o errexit -o pipefail"
+description = "Delete the local kind cluster"
+run = 'kind delete cluster --name "$KIND_CLUSTER_NAME"'
+
+[tasks.ztoperator-namespace]
+shell = "bash -c -o errexit -o pipefail"
+description = "Create the ztoperator-system namespace"
+hide = true
+wait_for = ["cluster:create"]
+run = '''
+manifest="$(kubectl create namespace ztoperator-system --dry-run=client -o yaml)"
+printf '%s\n' "$manifest" | kubectl apply --context "$KUBECONTEXT" --server-side --force-conflicts -f -
+'''
+
+# ---------------------------------------------------------------------------------------------------------------------
+# ztoperator
+# ---------------------------------------------------------------------------------------------------------------------
+# manifests:install, manifests:uninstall and deploy are file tasks in mise-tasks/.
+
+[tasks.undeploy]
+shell = "bash -c -o errexit -o pipefail"
+description = "Remove the ztoperator deployment and its webhook configurations from the local cluster"
+run = '''
+for dir in config/webhook config/manager; do
+  manifests="$(kubectl kustomize "$dir")"
+  printf '%s\n' "$manifests" | kubectl delete --context "$KUBECONTEXT" --ignore-not-found -f -
+done
+'''
+
+[tasks."dev:prepare"]
+shell = "bash -c -o errexit -o pipefail"
+description = "Prepare the local cluster for running ztoperator on your host (from your IDE or with dev:run)"
+run = [
+  '''
+  # ztoperator on your host uses the current context of your kubeconfig
+  # Only reads the kubeconfig, so it fails fast
+  context="$(kubectl config current-context 2>/dev/null || true)"
+  if [ "$context" != "$KUBECONTEXT" ]; then
+    if ! grep -qx "$KUBECONTEXT" <<<"$(kubectl config get-contexts -o name 2>/dev/null)"; then
+      echo "❌  Context $KUBECONTEXT not found in your kubeconfig. Create the cluster with: mise run setup"
+    else
+      echo "❌  The current kubecontext is '$context', expected '$KUBECONTEXT'. Switch with: kubectx $KUBECONTEXT"
+    fi
+    exit 1
+  fi
+  ''',
+  { tasks = ["check:setup", "check:not-deployed"] },
+  { task = "manifests:install" },
+  { task = "dev:webhook-certs" },
+]
+
+[tasks."dev:run"]
+shell = "bash -c -o errexit -o pipefail"
+description = "Run ztoperator on your host"
+depends = ["dev:prepare"]
+run = '''
+set -a
+eval "$(./scripts/local-env.sh --export)"
+set +a
+go run ./cmd/main.go -webhook-cert-path=./webhook-certs
+'''
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Chainsaw tests
+# ---------------------------------------------------------------------------------------------------------------------
+# The tests run one at a time: the ambient steps toggle a global feature flag of ztoperator.
+
+[tasks."chainsaw:test-all"]
+shell = "bash -c -o errexit -o pipefail"
+description = "Run all Chainsaw tests against the local cluster"
+depends = ["manifests:install", "check:setup", "check:running-or-deployed", "expose-ingress"]
+run = '''
+chainsaw test --kube-context "$KUBECONTEXT" --config test/chainsaw/config.yaml \
+  --test-dir test/chainsaw/authpolicy --parallel 1 --fail-fast
+'''
+
+[tasks."chainsaw:test-single"]
+shell = "bash -c -o errexit -o pipefail"
+description = "Run one Chainsaw test against the local cluster"
+usage = 'arg "<dir>" help="Test directory, e.g. test/chainsaw/authpolicy/one_provider"'
+depends = ["manifests:install", "check:setup", "check:running-or-deployed", "expose-ingress"]
+run = '''
+[ -d "$usage_dir" ] || { echo "❌  $usage_dir is not a directory"; exit 1; }
+chainsaw test --kube-context "$KUBECONTEXT" --config test/chainsaw/config.yaml --test-dir "$usage_dir" --parallel 1
+'''
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Checks used by other tasks
+# ---------------------------------------------------------------------------------------------------------------------
+# check:setup, check:deployed, check:running-or-deployed and dev:webhook-certs are file tasks in mise-tasks/.
+
+[tasks."check:not-running"]
+shell = "bash -c -o errexit -o pipefail"
+description = "Fail if ztoperator runs on your host"
+hide = true
+run = '''
+if lsof -nP -iTCP:8081 -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "❌  ztoperator runs on your host (port 8081 is in use). Stop it first."
+  exit 1
+fi
+'''
+
+[tasks."check:not-deployed"]
+shell = "bash -c -o errexit -o pipefail"
+description = "Fail if ztoperator is deployed to the local cluster"
+hide = true
+run = '''
+if kubectl --context "$KUBECONTEXT" -n ztoperator-system get deployment ztoperator >/dev/null 2>&1; then
+  echo "❌  ztoperator is deployed to $KUBECONTEXT. Remove it with: mise run undeploy"
+  exit 1
+fi
+'''

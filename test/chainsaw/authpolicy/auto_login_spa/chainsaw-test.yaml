@@ -26,13 +26,13 @@ spec:
             content: |
               hurl --error-format long \
               --insecure --test test-requests.hurl \
-              --variable entraid_refresh_token="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer entraid --code entraid_client --token_name refresh_token)" \
+              --variable entraid_refresh_token="$(../../../../scripts/get-mock-oauth2-token.sh --issuer entraid --code entraid_client --token_name refresh_token)" \
               --variable location_header="http://mock-oauth2.auth:8080/entraid/authorize?client_id=entraid_server&code_challenge="
         - script:
             content: |
               hurl --error-format long \
               --insecure --test test-login-requests.hurl \
-              --variable entraid_refresh_token="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer entraid --code entraid_client --token_name refresh_token)" \
+              --variable entraid_refresh_token="$(../../../../scripts/get-mock-oauth2-token.sh --issuer entraid --code entraid_client --token_name refresh_token)" \
               --variable location_header="http://mock-oauth2.auth:8080/entraid/authorize?client_id=entraid_server&code_challenge="
     - name: ambient mode
       try:
@@ -46,13 +46,13 @@ spec:
             content: |
               hurl --error-format long \
               --insecure --test test-requests.hurl \
-              --variable entraid_refresh_token="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer entraid --code entraid_client --token_name refresh_token)" \
+              --variable entraid_refresh_token="$(../../../../scripts/get-mock-oauth2-token.sh --issuer entraid --code entraid_client --token_name refresh_token)" \
               --variable location_header="http://mock-oauth2.auth:8080/entraid/authorize?client_id=entraid_server&code_challenge="
         - script:
             content: |
               hurl --error-format long \
               --insecure --test test-login-requests.hurl \
-              --variable entraid_refresh_token="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer entraid --code entraid_client --token_name refresh_token)" \
+              --variable entraid_refresh_token="$(../../../../scripts/get-mock-oauth2-token.sh --issuer entraid --code entraid_client --token_name refresh_token)" \
               --variable location_header="http://mock-oauth2.auth:8080/entraid/authorize?client_id=entraid_server&code_challenge="
       cleanup:
         - script:

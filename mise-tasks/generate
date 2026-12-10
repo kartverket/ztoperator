@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+#MISE description="Generate DeepCopy methods, CRDs, RBAC and webhook manifests with controller-gen"
+# Skipped when the Go sources, go.mod, go.sum and the generated files are unchanged since the last successful run.
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/scripts/lib.sh"
+
+marker=bin/.generate.sha256
+
+# Hash of the paths and contents of the inputs and outputs
+fingerprint() {
+  local files
+  # Tracked and untracked (not ignored) files. Deleted files are still listed by --cached, so they are filtered out.
+  files="$(
+    git ls-files --cached --others --exclude-standard -- \
+      '*.go' go.mod go.sum config/crd/bases config/webhook/bases config/rbac/role.yaml |
+      sort -u |
+      while IFS= read -r file; do
+        if [ -e "$file" ]; then printf '%s\n' "$file"; fi
+      done
+  )"
+  # git hash-object hashes the current contents of all files in one process
+  { printf '%s\n' "$files"; printf '%s\n' "$files" | git hash-object --stdin-paths --no-filters; } | sha256
+}
+
+if [ -f "$marker" ] && [ "$(fingerprint)" = "$(cat "$marker")" ]; then
+  echo "✅  Generated code is up to date"
+  exit 0
+fi
+
+go generate .
+mkdir -p bin
+fingerprint >"$marker"

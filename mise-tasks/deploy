@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+#MISE description="Build ztoperator and deploy it to the local cluster"
+#MISE depends=["check:setup", "check:not-running", "generate", "ztoperator-namespace", "docker-build"]
+# The image is tagged with its ID, so an unchanged image is neither loaded into kind again nor rolled out.
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/scripts/lib.sh"
+
+container_tool="${CONTAINER_TOOL:-docker}"
+image_id="$("$container_tool" image inspect ztoperator:latest --format '{{.Id}}')"
+image_id="${image_id#sha256:}"
+image="ztoperator:${image_id:0:12}"
+"$container_tool" tag ztoperator:latest "$image"
+# The tag is derived from the content, so a node that has the tag has the image. kind's own check compares image IDs,
+# which never match with Docker's containerd image store.
+loaded=true
+for node in $(kind get nodes --name "$KIND_CLUSTER_NAME"); do
+  docker exec "$node" crictl inspecti -q "docker.io/library/$image" >/dev/null 2>&1 || loaded=false
+done
+if [ "$loaded" = true ]; then
+  echo "✅  $image is already loaded into kind"
+else
+  kind load docker-image "$image" --name "$KIND_CLUSTER_NAME"
+fi
+
+manager="$(kubectl kustomize config/manager)"
+grep -q '^ *image: ztoperator:latest$' <<<"$manager" || fail "image: ztoperator:latest not found in config/manager"
+manager="$(sed -E "s|^( *image: )ztoperator:latest$|\1$image|" <<<"$manager")"
+
+for dir in config/crd config/rbac config/webhook; do
+  apply_kustomization "$dir"
+done
+printf '%s\n' "$manager" | apply
+k -n ztoperator-system rollout status deployment/ztoperator --timeout=120s
+echo "✅  $image is deployed"

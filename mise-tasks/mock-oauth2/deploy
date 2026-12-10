@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+#MISE description="Deploy mock-oauth2-server to the auth namespace as a Skiperator Application"
+#MISE wait_for=["skiperator:deploy", "istio:gateways"]
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/scripts/lib.sh"
+
+require -n skiperator-system deployment/skiperator
+# Skiperator routes the fake.auth ingress through the Istio gateways
+require -n istio-gateways deployment/istio-ingressgateway
+
+manifests="$(kubectl kustomize config/local/mock-oauth2)"
+# Generated with a hash of config.json
+config_map="$(printf '%s\n' "$manifests" | k create --dry-run=client -o name -f - | sed -n 's|^configmap/||p')"
+[ -n "$config_map" ] || fail "No ConfigMap found in config/local/mock-oauth2"
+printf '%s\n' "$manifests" | apply
+
+application=application.skiperator.kartverket.no/mock-oauth2
+k -n auth wait "$application" --for=jsonpath='{.status.summary.status}'=Synced --timeout=60s
+k -n auth wait "$application" --for=condition=InternalRulesValid=True --timeout=30s ||
+  fail "The accessPolicies of mock-oauth2 are invalid"
+
+# Skiperator updates the Deployment asynchronously. Wait until it uses the current ConfigMap before waiting for the
+# rollout.
+for _ in $(seq 60); do
+  used="$(k -n auth get deployment/mock-oauth2 -o jsonpath='{.spec.template.spec.containers[*].envFrom[*].configMapRef.name}' 2>/dev/null || true)"
+  if [[ " $used " == *" $config_map "* ]]; then
+    k -n auth rollout status deployment/mock-oauth2 --timeout=120s
+    exit 0
+  fi
+  sleep 1
+done
+fail "Skiperator did not update deployment/mock-oauth2 to use ConfigMap $config_map"

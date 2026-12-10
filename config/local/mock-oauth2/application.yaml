@@ -1,0 +1,12 @@
+apiVersion: skiperator.kartverket.no/v1alpha1
+kind: Application
+metadata:
+  name: mock-oauth2
+spec:
+  image: ghcr.io/navikt/mock-oauth2-server:2.2.1
+  port: 8080
+  replicas: 1
+  ingresses:
+    - fake.auth
+  envFrom:
+    - configMap: mock-oauth2-config

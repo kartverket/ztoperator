@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+#MISE description="Fail unless ztoperator either runs on your host or is deployed to the local cluster, but not both"
+#MISE hide=true
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/scripts/lib.sh"
+
+running=false deployed=false
+if lsof -nP -iTCP:8081 -sTCP:LISTEN >/dev/null 2>&1; then running=true; fi
+if "$MISE_PROJECT_ROOT/mise-tasks/check/deployed" >/dev/null 2>&1; then deployed=true; fi
+
+case "$running/$deployed" in
+  true/true) fail "ztoperator both runs on your host and is deployed to $KUBECONTEXT. Stop one of them." ;;
+  false/false) fail "ztoperator neither runs on your host nor is deployed to $KUBECONTEXT. Start it in your IDE or with \`mise run dev:run\`, or deploy it with \`mise run deploy\`." ;;
+  true/false) echo "✅  ztoperator runs on your host" ;;
+  false/true) echo "✅  ztoperator is deployed to $KUBECONTEXT" ;;
+esac

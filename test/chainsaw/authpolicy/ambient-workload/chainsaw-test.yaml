@@ -37,9 +37,9 @@ spec:
               hurl --error-format long \
               --insecure --test tests.hurl \
               --variable location_header="http://mock-oauth2.auth:8080/entraid/authorize?client_id=entraid_server&code_challenge=" \
-              --variable entraid_access_token="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer entraid --code entraid_client --token_name access_token)" \
-              --variable entraid_token_other_client="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer entraid --code entraid_other_client --token_name access_token)" \
-              --variable entraid_token_user="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer entraid --code entraid_user --token_name access_token)"
+              --variable entraid_access_token="$(../../../../scripts/get-mock-oauth2-token.sh --issuer entraid --code entraid_client --token_name access_token)" \
+              --variable entraid_token_other_client="$(../../../../scripts/get-mock-oauth2-token.sh --issuer entraid --code entraid_other_client --token_name access_token)" \
+              --variable entraid_token_user="$(../../../../scripts/get-mock-oauth2-token.sh --issuer entraid --code entraid_user --token_name access_token)"
       cleanup:
         - script:
             timeout: 3m

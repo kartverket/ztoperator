@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+#MISE description="Fail unless ztoperator and its webhook configurations are deployed to the local cluster and ready"
+#MISE hide=true
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/scripts/lib.sh"
+
+namespace=ztoperator-system
+deployment=ztoperator
+service="webhook-service"
+
+ready="$(k -n "$namespace" get deployment "$deployment" -o jsonpath='{.status.readyReplicas}/{.spec.replicas}' 2>/dev/null)" ||
+  fail "Deployment $namespace/$deployment not found. Run \`mise run deploy\`."
+[ "${ready%%/*}" = "${ready##*/}" ] || fail "Deployment $namespace/$deployment is not ready ($ready replicas)"
+
+webhook_field() {
+  local kind=$1 name=$2 webhook=$3 field=$4
+  k get "$kind" "$name" -o "jsonpath={.webhooks[?(@.name==\"$webhook\")].$field}"
+}
+
+# Checks that the webhook calls the webhook service in the cluster, and for Pods that it only applies to namespaces
+# managed by SKIP
+check_webhook() {
+  local kind=$1 name=$2 webhook=$3 pods=$4 ca_bundle="" selector
+  k get "$kind" "$name" >/dev/null 2>&1 || fail "$kind $name not found. Run \`mise run deploy\`."
+  [ -n "$(webhook_field "$kind" "$name" "$webhook" name)" ] || fail "$name has no webhook $webhook"
+  [ "$(webhook_field "$kind" "$name" "$webhook" clientConfig.service.namespace)/$(webhook_field "$kind" "$name" "$webhook" clientConfig.service.name)" = "$namespace/$service" ] ||
+    fail "Webhook $webhook in $name does not call $namespace/$service. Run \`mise run deploy\`."
+  # The CA bundle is injected asynchronously by cert-manager
+  for _ in $(seq 30); do
+    ca_bundle="$(webhook_field "$kind" "$name" "$webhook" clientConfig.caBundle)"
+    [ -z "$ca_bundle" ] || break
+    sleep 2
+  done
+  [ -n "$ca_bundle" ] || fail "Webhook $webhook in $name has no CA bundle"
+  if [ "$pods" = true ]; then
+    selector="$(webhook_field "$kind" "$name" "$webhook" 'namespaceSelector.matchExpressions[0].key')=$(webhook_field "$kind" "$name" "$webhook" 'namespaceSelector.matchExpressions[0].values[0]')"
+    [ "$selector" = "skip.kartverket.no/skip-managed=true" ] ||
+      fail "Webhook $webhook in $name must select namespaces with skip.kartverket.no/skip-managed=true, found $selector"
+  fi
+}
+
+check_webhook validatingwebhookconfiguration ztoperator-validating-webhook-configuration vauthpolicy-v1alpha1.kb.io false
+check_webhook validatingwebhookconfiguration ztoperator-validating-webhook-configuration vpod-v1.kb.io true
+check_webhook mutatingwebhookconfiguration ztoperator-mutating-webhook-configuration mpod-v1.kb.io true
+echo "✅  ztoperator is deployed to $KUBECONTEXT"

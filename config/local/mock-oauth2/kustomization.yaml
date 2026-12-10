@@ -1,0 +1,17 @@
+# mock-oauth2-server for the local kind cluster, installed by `mise run mock-oauth2:deploy`. config.json configures its
+# issuers and the claims of the tokens it issues (see scripts/get-mock-oauth2-token.sh).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: auth
+resources:
+  - namespace.yaml
+  - application.yaml
+  - networkpolicy.yaml
+configMapGenerator:
+  - name: mock-oauth2-config
+    files:
+      - JSON_CONFIG=config.json
+# Puts the ConfigMap's name, which includes a hash of its content, in the Application, so a config change restarts
+# mock-oauth2
+configurations:
+  - kustomizeconfig.yaml

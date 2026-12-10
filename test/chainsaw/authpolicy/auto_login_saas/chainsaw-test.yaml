@@ -31,7 +31,7 @@ spec:
             content: |
               hurl --error-format long \
               --insecure --test tests-authenticated.hurl \
-              --variable entraid_refresh_token="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer entraid --code entraid_client --token_name refresh_token)"
+              --variable entraid_refresh_token="$(../../../../scripts/get-mock-oauth2-token.sh --issuer entraid --code entraid_client --token_name refresh_token)"
     - name: ambient mode
       try:
         - script:
@@ -49,7 +49,7 @@ spec:
             content: |
               hurl --error-format long \
               --insecure --test tests-authenticated.hurl \
-              --variable entraid_refresh_token="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer entraid --code entraid_client --token_name refresh_token)"
+              --variable entraid_refresh_token="$(../../../../scripts/get-mock-oauth2-token.sh --issuer entraid --code entraid_client --token_name refresh_token)"
       cleanup:
         - script:
             timeout: 3m

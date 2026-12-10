@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+#MISE description="Install the Gateway API CRDs (standard channel, includes ListenerSet)"
+#MISE wait_for=["cluster:create"]
+#MISE env={GATEWAY_API_VERSION="{{ vars.gateway_api_version }}"}
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/scripts/lib.sh"
+
+require_cluster
+
+manifests="$(download "https://github.com/kubernetes-sigs/gateway-api/releases/download/v$GATEWAY_API_VERSION/standard-install.yaml")"
+printf '%s\n' "$manifests" | apply
+k wait --for=condition=Established --timeout=60s \
+  crd/gateways.gateway.networking.k8s.io \
+  crd/httproutes.gateway.networking.k8s.io \
+  crd/listenersets.gateway.networking.k8s.io

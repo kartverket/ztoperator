@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+#MISE description="Update the Skiperator version (and optionally the liberator commit) in config/local/skiperator"
+#MISE env={CERT_MANAGER_VERSION="{{ vars.cert_manager_version }}", GATEWAY_API_VERSION="{{ vars.gateway_api_version }}"}
+#USAGE arg "<version>" help="Skiperator version without the v prefix, e.g. 2.19.0"
+#USAGE flag "--liberator <commit>" help="Commit of nais/liberator to take the IDPorten/Maskinporten CRDs from"
+# The URLs in config/local/skiperator/kustomization.yaml and crd/kustomization.yaml are the single source of truth for
+# these versions. The prometheus-operator CRDs follow the version in Skiperator's go.mod. Fails if cert_manager_version
+# or gateway_api_version in mise.toml differ from Skiperator's go.mod, since Skiperator is built against those.
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/scripts/lib.sh"
+
+# shellcheck disable=SC2154 # usage_* are set by mise from the #USAGE lines
+version="${usage_version#v}"
+liberator="${usage_liberator:-}"
+dir=config/local/skiperator
+files=("$dir/kustomization.yaml" "$dir/crd/kustomization.yaml")
+
+gomod="$(download "https://raw.githubusercontent.com/kartverket/skiperator/v$version/go.mod")" ||
+  fail "Could not download go.mod of Skiperator v$version. Does the version exist?"
+
+# Prints the version of a module in Skiperator's go.mod, without the "v" prefix
+module_version() {
+  local module_version
+  module_version="$(awk -v module="$1" '$1 == module { print $2; exit }' <<<"$gomod")"
+  [ -n "$module_version" ] || fail "$1 not found in Skiperator v$version's go.mod"
+  echo "${module_version#v}"
+}
+
+check_pin() {
+  local var=$1 pinned=$2 module=$3 expected
+  expected="$(module_version "$module")"
+  [ "$pinned" = "$expected" ] ||
+    fail "Skiperator v$version uses $module $expected. Set $var = \"$expected\" in [vars] in mise.toml first."
+}
+check_pin cert_manager_version "$CERT_MANAGER_VERSION" github.com/cert-manager/cert-manager
+check_pin gateway_api_version "$GATEWAY_API_VERSION" sigs.k8s.io/gateway-api
+prometheus="$(module_version github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring)"
+
+expressions=(
+  -e "s|(/kartverket/skiperator/)v[^/]+/|\1v$version/|"
+  -e "s|(prometheus-operator/releases/download/)v[^/]+/|\1v$prometheus/|"
+  -e "s|^( +newTag: )v.*$|\1v$version|"
+)
+if [ -n "$liberator" ]; then
+  expressions+=(-e "s|(githubusercontent\.com/nais/liberator/)[^/]+/|\1$liberator/|")
+fi
+for file in "${files[@]}"; do
+  sed -E -i.bak "${expressions[@]}" "$file"
+  rm "$file.bak"
+done
+
+# Fails if a URL does not exist
+for kustomization in "$dir/crd" "$dir"; do
+  kubectl kustomize "$kustomization" >/dev/null || fail "Could not build $kustomization with the new versions"
+done
+grep -Eq "^ +newTag: v$version$" "$dir/kustomization.yaml" || fail "Could not set newTag in $dir/kustomization.yaml"
+# Every Skiperator and prometheus-operator URL must have been updated
+outdated="$(grep -hE '/kartverket/skiperator/|/prometheus-operator/releases/' "${files[@]}" |
+  grep -vE "/kartverket/skiperator/v$version/|/prometheus-operator/releases/download/v$prometheus/" || true)"
+[ -z "$outdated" ] || fail "Not all URLs were updated:"$'\n'"$outdated"
+
+echo "✅  config/local/skiperator uses Skiperator v$version and prometheus-operator v$prometheus${liberator:+ and liberator $liberator}"

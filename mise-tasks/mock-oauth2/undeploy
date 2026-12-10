@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Remove mock-oauth2-server from the local cluster"
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/scripts/lib.sh"
+
+manifests="$(kubectl kustomize config/local/mock-oauth2)"
+printf '%s\n' "$manifests" | k delete --ignore-not-found -f -
