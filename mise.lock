@@ -161,29 +161,33 @@ checksum = "sha256:5507653dc84c6df03802241446486777b421737ea15cf16f5bc59db8b3124
 url = "https://get.helm.sh/helm-v4.3.3-darwin-amd64.tar.gz"
 
 [[tools.hurl]]
-version = "6.1.1"
+version = "7.1.0"
 backend = "aqua:Orange-OpenSource/hurl"
-specifiers = ["6.1.1"]
+specifiers = ["7.1.0"]
 
 [tools.hurl."platforms.linux-arm64"]
-checksum = "sha256:ccbbfcf4234404ab4a96c064accb883cd8887f720c204f3800348d61016e9f2a"
-url = "https://github.com/Orange-OpenSource/hurl/releases/download/6.1.1/hurl-6.1.1-aarch64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/Orange-OpenSource/hurl/releases/assets/240301852"
+checksum = "sha256:4c15c4fbef2aaee94d62e022623415d8148f7455c36adfa1402c645c610529b6"
+checksum_source = "mise-versions"
+url = "https://github.com/Orange-OpenSource/hurl/releases/download/7.1.0/hurl-7.1.0-aarch64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/Orange-OpenSource/hurl/releases/assets/318021179"
 
 [tools.hurl."platforms.linux-x64"]
-checksum = "sha256:5fc63f64997f393f21dfd8e856f6d5668046904148c8edbebbc264298597f987"
-url = "https://github.com/Orange-OpenSource/hurl/releases/download/6.1.1/hurl-6.1.1-x86_64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/Orange-OpenSource/hurl/releases/assets/240301849"
+checksum = "sha256:bed802fea307d330d899935e76614ae1d9bdd1b3139e5cf77cb717033260880c"
+checksum_source = "mise-versions"
+url = "https://github.com/Orange-OpenSource/hurl/releases/download/7.1.0/hurl-7.1.0-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/Orange-OpenSource/hurl/releases/assets/318021168"
 
 [tools.hurl."platforms.macos-arm64"]
-checksum = "sha256:7bded02a30761b0b60db537ca16bbeb6814f9742ea8f5365ce99191c64d8efb5"
-url = "https://github.com/Orange-OpenSource/hurl/releases/download/6.1.1/hurl-6.1.1-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/Orange-OpenSource/hurl/releases/assets/240301857"
+checksum = "sha256:bb4103efdffeed83e96e368b7deab8bfcaff5ba7c12a8e02090e968ca9800508"
+checksum_source = "mise-versions"
+url = "https://github.com/Orange-OpenSource/hurl/releases/download/7.1.0/hurl-7.1.0-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/Orange-OpenSource/hurl/releases/assets/318021183"
 
 [tools.hurl."platforms.macos-x64"]
-checksum = "sha256:2ea58bc26f195d194667aee835a035a24afe7a25856127caa06dba71cf4b4c41"
-url = "https://github.com/Orange-OpenSource/hurl/releases/download/6.1.1/hurl-6.1.1-x86_64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/Orange-OpenSource/hurl/releases/assets/240301855"
+checksum = "sha256:1b3f2b3893f26d186b7ec2726cbe644c3309c9abda73451b2a2e0bc07539eee8"
+checksum_source = "mise-versions"
+url = "https://github.com/Orange-OpenSource/hurl/releases/download/7.1.0/hurl-7.1.0-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/Orange-OpenSource/hurl/releases/assets/318021182"
 
 [[tools.istioctl]]
 version = "1.32.1"
