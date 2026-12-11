@@ -281,7 +281,7 @@ See [CONTRIBUTING.md#managing-dependencies-and-patching-vulnerabilities](CONTRIB
 - **Tests**: `.github/workflows/test-and-compare-code-coverage.yml`, `.github/workflows/test-chainsaw.yml`.
 - **Lint**: `.github/workflows/golangci-lint.yml`.
 - **Releases**: `.github/workflows/release-version.yaml` with GoReleaser (`.goreleaser.yaml`).
-- **Dependency updates**: Dependabot for `gomod`, `github-actions` and `docker` (weekly on Monday 08:00 Europe/Oslo). `.github/workflows/update-local-cluster-dependencies.yml` (same schedule) updates Skiperator, its CRDs and the cert-manager / Gateway API pins of the local cluster; it uses octo-sts tokens (`.github/chainguard/update-local-cluster-dependencies.sts.yaml` here, identity `ztoperator` in `kartverket/tilgangsstyring-apps`).
+- **Dependency updates**: Dependabot for `gomod`, `github-actions` and `docker` (weekly on Monday 08:00 Europe/Oslo). `.github/workflows/update-local-cluster-dependencies.yml` (Mondays 07:00 UTC) updates Skiperator, its CRDs and the cert-manager / Gateway API pins of the local cluster; it uses octo-sts tokens (`.github/chainguard/update-local-cluster-dependencies.sts.yaml` here, identity `ztoperator` in `kartverket/tilgangsstyring-apps`).
 
 ## Important Constraints
 

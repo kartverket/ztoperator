@@ -1,7 +1,7 @@
 name: Update local cluster dependencies
 on:
   schedule:
-    # Mondays 08:00 Europe/Oslo
+    # Mondays 07:00 UTC (08:00 Europe/Oslo in winter, 09:00 in summer). Cron schedules are always evaluated in UTC.
     - cron: '0 7 * * 1'
   workflow_dispatch:
 
