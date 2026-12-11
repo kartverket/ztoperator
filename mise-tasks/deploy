@@ -14,7 +14,7 @@ image="ztoperator:${image_id:0:12}"
 # which never match with Docker's containerd image store.
 loaded=true
 for node in $(kind get nodes --name "$KIND_CLUSTER_NAME"); do
-  docker exec "$node" crictl inspecti -q "docker.io/library/$image" >/dev/null 2>&1 || loaded=false
+  "$container_tool" exec "$node" crictl inspecti -q "docker.io/library/$image" >/dev/null 2>&1 || loaded=false
 done
 if [ "$loaded" = true ]; then
   echo "✅  $image is already loaded into kind"
