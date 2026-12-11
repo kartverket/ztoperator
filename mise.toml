@@ -16,6 +16,8 @@ postinstall = "./scripts/setup-ide.sh"
 [env]
 KIND_CLUSTER_NAME = "ztoperator"
 KUBECONTEXT = "kind-ztoperator"
+# Makes kind use the container tool that builds the image (CONTAINER_TOOL, e.g. podman). Empty means kind auto-detects.
+KIND_EXPERIMENTAL_PROVIDER = "{{ get_env(name='CONTAINER_TOOL', default='') }}"
 
 # Versions of the components in the local kind cluster. Pinned without a "v" prefix. Skiperator, its prometheus-operator
 # CRDs and the liberator CRDs are versioned by the URLs in config/local/skiperator (see `mise run skiperator:update`).
