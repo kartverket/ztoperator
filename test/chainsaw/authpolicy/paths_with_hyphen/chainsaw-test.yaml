@@ -27,7 +27,7 @@ spec:
               hurl --error-format long \
               --insecure --test tests.hurl \
               --variable location_header="http://mock-oauth2.auth:8080/entraid/authorize?client_id=entraid_server&code_challenge=" \
-              --variable token="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer entraid --code entraid_client --token_name access_token)" \
+              --variable token="$(../../../../scripts/get-mock-oauth2-token.sh --issuer entraid --code entraid_client --token_name access_token)" \
     - name: ambient mode
       try:
         - script:
@@ -41,7 +41,7 @@ spec:
               hurl --error-format long \
               --insecure --test tests.hurl \
               --variable location_header="http://mock-oauth2.auth:8080/entraid/authorize?client_id=entraid_server&code_challenge=" \
-              --variable token="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer entraid --code entraid_client --token_name access_token)" \
+              --variable token="$(../../../../scripts/get-mock-oauth2-token.sh --issuer entraid --code entraid_client --token_name access_token)" \
       cleanup:
         - script:
             timeout: 3m

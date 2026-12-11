@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+#MISE description="Download the Kubernetes binaries for envtest into bin/k8s and print their path"
+#MISE env={ENVTEST_KUBERNETES_VERSION="{{ vars.envtest_kubernetes_version }}"}
+# Uses the binaries already in bin/k8s if present, so it works offline.
+set -euo pipefail
+
+bin_dir="$MISE_PROJECT_ROOT/bin"
+setup-envtest use -i "$ENVTEST_KUBERNETES_VERSION" --bin-dir "$bin_dir" -p path 2>/dev/null ||
+  setup-envtest use "$ENVTEST_KUBERNETES_VERSION" --bin-dir "$bin_dir" -p path

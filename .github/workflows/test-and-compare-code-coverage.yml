@@ -10,21 +10,37 @@ jobs:
   test-pr:
     name: Test PR
     runs-on: ubuntu-latest
+    env:
+      # Only the tools this job needs
+      MISE_ENABLE_TOOLS: go,setup-envtest
     outputs:
       pr_cov: ${{ steps.pr_cov.outputs.pr_cov }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - name: Cache Go modules and build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          go-version-file: go.mod
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ github.workflow }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-${{ github.workflow }}-
+
+      - name: Setup mise
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.6
+          cache_key_prefix: mise-test
 
       - name: Running Tests
+        run: mise run test
+
+      - name: Fail if generated or formatted files are not committed
         run: |
-          go mod tidy
-          make test
+          git status --porcelain
+          test -z "$(git status --porcelain)"
 
       - name: Compute PR coverage
         if: github.event_name == 'pull_request'
@@ -50,6 +66,9 @@ jobs:
     name: Compute main coverage
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
+    env:
+      # Only the tools this job needs
+      MISE_ENABLE_TOOLS: go,setup-envtest
     outputs:
       main_cov: ${{ steps.main_cov.outputs.main_cov }}
     steps:
@@ -59,16 +78,32 @@ jobs:
           ref: main
           path: main
 
-      - name: Setup Go
+      # Transition: main runs its tests with make until the Makefile is removed from it, and with mise afterwards.
+      - name: Setup Go (main still uses make)
+        if: hashFiles('main/Makefile') != ''
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: main/go.mod
 
-      - name: Running Tests (main)
+      - name: Running Tests (main, make)
+        if: hashFiles('main/Makefile') != ''
         working-directory: main
         run: |
           go mod tidy
           make test
+
+      - name: Setup mise (main)
+        if: hashFiles('main/Makefile') == ''
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.6
+          working_directory: main
+          cache_key_prefix: mise-test-main
+
+      - name: Running Tests (main, mise)
+        if: hashFiles('main/Makefile') == ''
+        working-directory: main
+        run: mise run test
 
       - name: Compute main coverage
         id: main_cov

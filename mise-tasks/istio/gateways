@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+#MISE description="Install the Istio ingress gateways (Helm chart for Legacy routing, Gateway API gateways for Standard)"
+#MISE wait_for=["istio:install", "cert-manager:deploy"]
+#MISE env={ISTIO_VERSION="{{ vars.istio_version }}"}
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/scripts/lib.sh"
+
+require -n istio-system deployment/istiod
+# config/istio/gateways.yaml has a Certificate issued by the ClusterIssuer from cert-manager:deploy
+require clusterissuer/cluster-issuer
+
+release=istio-ingressgateway
+namespace=istio-gateways
+# Skiperator's generated NetworkPolicies allow ingress from pods labeled app=istio-ingress-external
+values='{"labels":{"app":"istio-ingress-external","istio":"ingressgateway"}}'
+
+# The release is kept if it is deployed with the same chart version and values, and ready
+helm_release_current() {
+  local releases deployed_values
+  releases="$(helm list -n "$namespace" --kube-context "$KUBECONTEXT" --filter "^$release\$" -o json)" || return 1
+  [ "$(jq -r '.[0] | .status + "/" + .chart' <<<"$releases")" = "deployed/gateway-$ISTIO_VERSION" ] || return 1
+  deployed_values="$(helm get values "$release" -n "$namespace" --kube-context "$KUBECONTEXT" -o json)"
+  [ "$(jq -cS . <<<"$deployed_values")" = "$(jq -cS . <<<"$values")" ] || return 1
+  k -n "$namespace" wait "deployment/$release" --for=condition=Available --timeout=0 >/dev/null 2>&1
+}
+
+if helm_release_current; then
+  echo "✅  Helm release $release is up to date"
+else
+  values_file="$(mktemp)"
+  trap 'rm -f "$values_file"' EXIT
+  printf '%s\n' "$values" >"$values_file"
+  helm upgrade --install "$release" gateway --repo https://istio-release.r2.istio.io/charts --version "$ISTIO_VERSION" \
+    -n "$namespace" --create-namespace --kube-context "$KUBECONTEXT" --values "$values_file" --wait --timeout 3m
+fi
+
+manifests="$(cat config/istio/gateways.yaml)"
+printf '%s\n' "$manifests" | apply
+k -n "$namespace" wait gateway istio-external istio-internal --for=condition=Programmed --timeout=120s

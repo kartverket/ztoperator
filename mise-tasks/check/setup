@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+#MISE description="Fail unless the local cluster is set up with all dependencies ready"
+#MISE hide=true
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/scripts/lib.sh"
+
+hint="Run \`mise run setup\` first."
+require_cluster
+for namespace in skiperator-system cert-manager istio-system auth istio-gateways; do
+  k get namespace "$namespace" >/dev/null 2>&1 || fail "Namespace $namespace not found in $KUBECONTEXT. $hint"
+  [ -n "$(k -n "$namespace" get pods -o name)" ] || fail "No pods found in namespace $namespace. $hint"
+  k -n "$namespace" wait pod --all --for=condition=Ready --timeout=120s >/dev/null ||
+    fail "Not all pods in namespace $namespace are Ready."
+done
+echo "✅  Local cluster $KUBECONTEXT is set up"

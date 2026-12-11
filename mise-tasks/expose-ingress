@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+#MISE description="Expose the Istio ingress gateway on 127.0.0.1:8443 with a port-forward in the background"
+# Does nothing if the port-forward already runs. Never stops other processes: fails if something else uses the port.
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/scripts/lib.sh"
+
+port=8443
+forward=(port-forward --context "$KUBECONTEXT" -n istio-gateways svc/istio-ingressgateway "$port:443")
+log=bin/expose-ingress.log
+
+listening_pids() {
+  lsof -nP -t -iTCP:"$port" -sTCP:LISTEN 2>/dev/null || true
+}
+
+pids="$(listening_pids)"
+if [ -n "$pids" ]; then
+  for pid in $pids; do
+    command="$(ps -o command= -p "$pid" || true)"
+    if [[ "$command" != *"kubectl ${forward[*]}"* ]]; then
+      fail "Port $port is used by another process ($pid: $command). Stop it and run this again."
+    fi
+  done
+  echo "✅  The ingress gateway is already exposed on 127.0.0.1:$port"
+  exit 0
+fi
+
+require -n istio-gateways service/istio-ingressgateway
+mkdir -p bin
+# Detached, so it outlives this task
+nohup kubectl "${forward[@]}" </dev/null >"$log" 2>&1 &
+for _ in $(seq 50); do
+  if [ -n "$(listening_pids)" ]; then
+    echo "✅  The ingress gateway is exposed on 127.0.0.1:$port (log: $log)"
+    exit 0
+  fi
+  sleep 0.2
+done
+fail "The port-forward did not start, see $log"

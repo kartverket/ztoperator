@@ -31,9 +31,6 @@ istio-*
 # Added by goreleaser init:
 dist/
 
-# Python virtualenv
-venv/
-
 # VS Code settings
 .vscode/
 
@@ -46,5 +43,8 @@ cmd/__debug_bin*
 # Local webhook certs
 webhook-certs/
 
-# Local webhook manifests for tests
-webhook-tests/
+# Go SDK linked for the IDE by scripts/setup-ide.sh
+.goroot
+
+# Local mise overrides, e.g. another kind cluster
+mise.local.toml

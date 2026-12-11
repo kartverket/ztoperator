@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#MISE description="Install cert-manager, the cluster issuer and the webhook certificate for ztoperator"
+#MISE wait_for=["ztoperator-namespace"]
+#MISE env={CERT_MANAGER_VERSION="{{ vars.cert_manager_version }}"}
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/scripts/lib.sh"
+
+# config/cert-manager has a Certificate and Issuer in ztoperator-system
+require namespace/ztoperator-system
+
+manifests="$(download "https://github.com/cert-manager/cert-manager/releases/download/v$CERT_MANAGER_VERSION/cert-manager.yaml")"
+printf '%s\n' "$manifests" | apply
+k -n cert-manager wait deployment --all --for=condition=Available --timeout=180s
+
+# cert-manager's webhook can reject requests for a few seconds after it is Available, until its CA is injected
+resources="$(kubectl kustomize config/cert-manager)"
+for attempt in $(seq 30); do
+  if printf '%s\n' "$resources" | apply; then
+    exit 0
+  fi
+  echo "🕑  cert-manager's webhook is not ready yet, retrying ($attempt/30)"
+  sleep 2
+done
+fail "Could not apply config/cert-manager"

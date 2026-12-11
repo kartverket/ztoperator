@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Remove Skiperator from the local cluster, except its CRDs"
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/scripts/lib.sh"
+
+manifests="$(kubectl kustomize config/local/skiperator)"
+printf '%s\n' "$manifests" | k delete --ignore-not-found -f -

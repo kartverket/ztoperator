@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+#MISE description="Install Istio (ambient profile) at the version of istio.io/client-go in go.mod"
+#MISE wait_for=["gateway-api:deploy"]
+#MISE env={ISTIO_VERSION="{{ vars.istio_version }}"}
+# Skipped when Istio was installed with the same version and flags and is ready.
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/scripts/lib.sh"
+
+require crd/gateways.gateway.networking.k8s.io
+
+# Strict gateway merging is disabled so Skiperator's Legacy (Istio Gateway) and Standard (Gateway API) routing can both
+# be served by the Gateway API managed gateways.
+flags=(
+  --set meshConfig.accessLogFile=/dev/stdout
+  --set profile=ambient
+  --set values.pilot.env.PILOT_ENABLE_STRICT_GATEWAY_MERGING=false
+)
+install_hash="$(printf '%s\n' "$ISTIO_VERSION" "${flags[@]}" | sha256)"
+annotation=ztoperator.kartverket.no/istio-install-hash
+
+daemonset_ready() {
+  local status
+  status="$(k -n istio-system get daemonset "$1" \
+    -o jsonpath='{.metadata.generation}/{.status.observedGeneration}/{.status.desiredNumberScheduled}/{.status.updatedNumberScheduled}/{.status.numberReady}' 2>/dev/null)" ||
+    return 1
+  IFS=/ read -r generation observed desired updated ready <<<"$status"
+  [ "$generation" = "$observed" ] && [ "$desired" -gt 0 ] && [ "$updated" = "$desired" ] && [ "$ready" = "$desired" ]
+}
+
+installed() {
+  local image tag
+  [ "$(k get namespace istio-system -o jsonpath="{.metadata.annotations.${annotation//./\\.}}" 2>/dev/null)" = "$install_hash" ] || return 1
+  image="$(k -n istio-system get deployment istiod -o jsonpath='{.spec.template.spec.containers[?(@.name=="discovery")].image}')"
+  # e.g. 1.32.1 or 1.32.1-distroless
+  tag="${image##*:}"
+  [[ "$tag" == "$ISTIO_VERSION" || "$tag" == "$ISTIO_VERSION"-* ]] || return 1
+  k -n istio-system wait deployment/istiod --for=condition=Available --timeout=0 >/dev/null 2>&1 || return 1
+  daemonset_ready ztunnel && daemonset_ready istio-cni-node
+}
+
+if installed; then
+  echo "✅  Istio $ISTIO_VERSION is already installed"
+  exit 0
+fi
+
+istioctl install --context "$KUBECONTEXT" -y "${flags[@]}"
+k annotate namespace istio-system --overwrite "$annotation=$install_hash"
