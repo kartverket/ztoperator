@@ -120,10 +120,15 @@ Skiperator and the prometheus-operator and liberator CRDs it needs are installed
 [config/local/skiperator](config/local/skiperator). The versions in those URLs are the single source of truth. Update
 them with
 ```bash
-mise run skiperator:update <version> [--liberator <commit>]
+mise run skiperator:update <version> [--liberator <commit>] [--sync-pins]
 ```
-which also takes the prometheus-operator version from Skiperator's `go.mod`, and fails if the cert-manager or Gateway
-API version in `mise.toml` differs from Skiperator's.
+which also takes the prometheus-operator version from Skiperator's `go.mod`. It fails if the cert-manager or Gateway
+API version in `mise.toml` differs from Skiperator's, unless `--sync-pins` is given, which updates them in `mise.toml`.
+
+The [update-local-cluster-dependencies](.github/workflows/update-local-cluster-dependencies.yml) workflow does this
+every Monday: it updates to the latest Skiperator release and to the liberator commit that digdirator uses in
+`kartverket/tilgangsstyring-apps` (`env/atgcp1-dev/digdirator-system/kustomization.yaml`), and opens a PR if anything
+changed. Run it manually from the Actions tab to update sooner.
 
 ### Managing helper tools
 Versions for helper tools like Chainsaw, kubectl, kind and golangci-lint are defined in `[tools]` in `mise.toml`. Go,

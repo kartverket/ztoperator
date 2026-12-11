@@ -1,0 +1,114 @@
+name: Update local cluster dependencies
+on:
+  schedule:
+    # Mondays 08:00 Europe/Oslo
+    - cron: '0 7 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: update-local-cluster-dependencies
+  cancel-in-progress: true
+
+jobs:
+  resolve-liberator:
+    name: Resolve liberator commit
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    outputs:
+      commit: ${{ steps.liberator.outputs.commit }}
+    steps:
+      - name: Get token for tilgangsstyring-apps
+        uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05 # v1.1.1
+        id: octo-sts
+        with:
+          scope: kartverket/tilgangsstyring-apps
+          identity: ztoperator
+
+      - name: Resolve the liberator commit digdirator uses
+        id: liberator
+        env:
+          GH_TOKEN: ${{ steps.octo-sts.outputs.token }}
+          KUSTOMIZATION: env/atgcp1-dev/digdirator-system/kustomization.yaml
+        run: |
+          kustomization="$(gh api -H 'Accept: application/vnd.github.raw' \
+            "repos/kartverket/tilgangsstyring-apps/contents/$KUSTOMIZATION")"
+          commits="$(grep -oE 'nais/liberator/[0-9a-f]{40}/' <<<"$kustomization" | cut -d/ -f3 | sort -u || true)"
+          if [ "$(grep -c . <<<"$commits")" -ne 1 ]; then
+            echo "::error::Expected exactly one liberator commit in $KUSTOMIZATION, found: ${commits:-none}"
+            exit 1
+          fi
+          echo "liberator commit: $commits"
+          echo "commit=$commits" >>"$GITHUB_OUTPUT"
+
+  update-skiperator:
+    name: Update Skiperator
+    needs: resolve-liberator
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      # Only the tools this job needs
+      MISE_ENABLE_TOOLS: kubectl
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup mise
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.6
+          cache_key_prefix: mise-update-local-cluster-dependencies
+
+      - name: Resolve the latest Skiperator release
+        id: skiperator
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh api repos/kartverket/skiperator/releases/latest --jq .tag_name)"
+          echo "latest Skiperator release: $tag"
+          echo "version=${tag#v}" >>"$GITHUB_OUTPUT"
+
+      - name: Update Skiperator, its CRDs and the cert-manager and Gateway API versions
+        env:
+          SKIPERATOR_VERSION: ${{ steps.skiperator.outputs.version }}
+          LIBERATOR_COMMIT: ${{ needs.resolve-liberator.outputs.commit }}
+        run: mise run skiperator:update "$SKIPERATOR_VERSION" --liberator "$LIBERATOR_COMMIT" --sync-pins
+
+      - name: Get token for ztoperator
+        uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05 # v1.1.1
+        id: octo-sts
+        with:
+          scope: kartverket/ztoperator
+          identity: update-local-cluster-dependencies
+
+      - name: Create Pull Request
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          token: ${{ steps.octo-sts.outputs.token }}
+          # main requires signed commits. The commit is created through the GitHub API and signed by GitHub.
+          sign-commits: true
+          branch: update-local-cluster-dependencies
+          delete-branch: true
+          commit-message: |
+            Update local cluster dependencies
+
+            Update Skiperator to v${{ steps.skiperator.outputs.version }}, the
+            cert-manager and Gateway API versions it builds against, and the
+            liberator CRDs to the commit digdirator uses in
+            tilgangsstyring-apps (${{ needs.resolve-liberator.outputs.commit }}).
+          title: Update local cluster dependencies
+          body: |
+            Updates the dependencies of the local kind cluster:
+
+            - Skiperator: latest release, v${{ steps.skiperator.outputs.version }}
+            - cert-manager and Gateway API: the versions in Skiperator's `go.mod`
+            - prometheus-operator CRDs: the version in Skiperator's `go.mod`
+            - liberator CRDs: `${{ needs.resolve-liberator.outputs.commit }}`
+          labels: |
+            dependencies

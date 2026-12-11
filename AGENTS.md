@@ -218,7 +218,7 @@ Ztoperator works alongside Skiperator (`skiperator.kartverket.no/v1alpha1`):
 - Skiperator's `Application` CRD manages pod lifecycle (deployments, services, ingress).
 - AuthPolicy targets Skiperator-managed pods via label selectors.
 - The `examples/example.yaml` shows both an `Application` and an `AuthPolicy` working together.
-- Skiperator is installed in the local dev environment via `mise run skiperator:deploy` from `config/local/skiperator` (webhooks disabled). It and the prometheus-operator and liberator CRDs it needs are fetched from upstream URLs in `config/local/skiperator/{,crd/}kustomization.yaml`; the versions in those URLs are the single source of truth, updated with `mise run skiperator:update <version> [--liberator <commit>]`.
+- Skiperator is installed in the local dev environment via `mise run skiperator:deploy` from `config/local/skiperator` (webhooks disabled). It and the prometheus-operator and liberator CRDs it needs are fetched from upstream URLs in `config/local/skiperator/{,crd/}kustomization.yaml`; the versions in those URLs are the single source of truth, updated with `mise run skiperator:update <version> [--liberator <commit>] [--sync-pins]` (`--sync-pins` sets the cert-manager and Gateway API versions in `mise.toml` to Skiperator's). The `update-local-cluster-dependencies` workflow runs it weekly with the latest Skiperator release and the liberator commit digdirator uses in `kartverket/tilgangsstyring-apps`, and opens a PR.
 
 ### Mounting the Envoy Secret in the Istio Sidecar
 
@@ -281,7 +281,7 @@ See [CONTRIBUTING.md#managing-dependencies-and-patching-vulnerabilities](CONTRIB
 - **Tests**: `.github/workflows/test-and-compare-code-coverage.yml`, `.github/workflows/test-chainsaw.yml`.
 - **Lint**: `.github/workflows/golangci-lint.yml`.
 - **Releases**: `.github/workflows/release-version.yaml` with GoReleaser (`.goreleaser.yaml`).
-- **Dependency updates**: Dependabot for `gomod`, `github-actions` and `docker` (weekly on Monday 08:00 Europe/Oslo).
+- **Dependency updates**: Dependabot for `gomod`, `github-actions` and `docker` (weekly on Monday 08:00 Europe/Oslo). `.github/workflows/update-local-cluster-dependencies.yml` (same schedule) updates Skiperator, its CRDs and the cert-manager / Gateway API pins of the local cluster; it uses octo-sts tokens (`.github/chainguard/update-local-cluster-dependencies.sts.yaml` here, identity `ztoperator` in `kartverket/tilgangsstyring-apps`).
 
 ## Important Constraints
 
