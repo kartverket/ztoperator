@@ -1,3 +1,4 @@
 resources:
+  - bases/webhook-issuer.yaml
   - bases/webhook-certificate.yaml
   - bases/manifests.yaml

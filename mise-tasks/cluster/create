@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+#MISE description="Create the local kind cluster"
+#MISE env={KUBERNETES_VERSION="{{ vars.kubernetes_version }}", KIND_NODE_IMAGE="{{ vars.kind_node_image }}"}
+# An existing cluster is kept if it is healthy and runs the pinned Kubernetes version. It is never deleted automatically.
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/scripts/lib.sh"
+
+if ! grep -qx "$KIND_CLUSTER_NAME" <<<"$(kind get clusters 2>/dev/null)"; then
+  kind create cluster --name "$KIND_CLUSTER_NAME" --image "$KIND_NODE_IMAGE"
+  exit 0
+fi
+
+recreate_hint="Delete it with \`mise run cluster:delete\` and run \`mise run setup\` again."
+k get --raw /readyz >/dev/null 2>&1 || fail "kind cluster $KIND_CLUSTER_NAME exists, but $KUBECONTEXT is not healthy. $recreate_hint"
+versions="$(k get nodes -o jsonpath='{.items[*].status.nodeInfo.kubeletVersion}')"
+for version in $versions; do
+  [ "$version" = "v$KUBERNETES_VERSION" ] ||
+    fail "kind cluster $KIND_CLUSTER_NAME runs Kubernetes $version, expected v$KUBERNETES_VERSION. $recreate_hint"
+done
+echo "✅  kind cluster $KIND_CLUSTER_NAME already exists"

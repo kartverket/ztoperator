@@ -25,9 +25,9 @@ spec:
               hurl --error-format long \
               --insecure --test tests.hurl \
               --variable baseUrl="https://127.0.0.1:8443" \
-              --variable admin="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer smapi --code admin --token_name access_token)" \
-              --variable user="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer smapi --code user --token_name access_token)" \
-              --variable backstage="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer smapi --code backstage --token_name access_token)"
+              --variable admin="$(../../../../scripts/get-mock-oauth2-token.sh --issuer smapi --code admin --token_name access_token)" \
+              --variable user="$(../../../../scripts/get-mock-oauth2-token.sh --issuer smapi --code user --token_name access_token)" \
+              --variable backstage="$(../../../../scripts/get-mock-oauth2-token.sh --issuer smapi --code backstage --token_name access_token)"
     - name: ambient mode
       try:
         - script:
@@ -41,9 +41,9 @@ spec:
               hurl --error-format long \
               --insecure --test tests.hurl \
               --variable baseUrl="https://127.0.0.1:8443" \
-              --variable admin="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer smapi --code admin --token_name access_token)" \
-              --variable user="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer smapi --code user --token_name access_token)" \
-              --variable backstage="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer smapi --code backstage --token_name access_token)"
+              --variable admin="$(../../../../scripts/get-mock-oauth2-token.sh --issuer smapi --code admin --token_name access_token)" \
+              --variable user="$(../../../../scripts/get-mock-oauth2-token.sh --issuer smapi --code user --token_name access_token)" \
+              --variable backstage="$(../../../../scripts/get-mock-oauth2-token.sh --issuer smapi --code backstage --token_name access_token)"
       cleanup:
         - script:
             timeout: 3m

@@ -13,7 +13,6 @@ At the heart of Ztoperator is the custom resource definition (**CRD**) `AuthPoli
 - [⚙️ Configuration](#️-configuration)
 - [🧪 Local Development](#-local-development)
 - [🔍 How Ztoperator Works](#-how-ztoperator-works)
-- [⚡️ Istio Compatibility](#️-istio-compatibility)
 - [🛠️ EnvoyFilter Execution Order](#️-envoyfilter-execution-order)
 - [📊 Ztoperator Prometheus Metrics](#-ztoperator-prometheus-metrics)
 
@@ -29,7 +28,22 @@ Ztoperator introduces a single CRD: `AuthPolicy`. It allows you to:
 - Integrate with any identity provider that supports OAuth 2.0 and OIDC.
 - Validate request authenticity using [Istio's `RequestAuthentication`](https://istio.io/latest/docs/reference/config/security/request_authentication/).
 - Authorize access based on JWT claims using [Istio's `AuthorizationPolicy`](https://istio.io/latest/docs/reference/config/security/authorization-policy/).
-- Optionally support the **OAuth 2.0 Authorization Code Flow** using Envoy’s [OAuth2 filter](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/oauth2_filter).
+- Optionally support the **OAuth 2.0 Authorization Code Flow** using Envoy’s [OAuth2 filter](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/oauth2_filter), including RP-initiated logout.
+- Require claims on every non-ignored request with `baselineAuth`, restrict audiences with `allowedAudiences` and `acceptedResources` ([RFC 8707](https://datatracker.ietf.org/doc/html/rfc8707)), and copy claims to request headers with `outputClaimsToHeaders`.
+
+An `AuthPolicy` selects workloads with `spec.selector.matchLabels` and generates the following resources, all owned by the `AuthPolicy`:
+
+| Resource | Name | Purpose |
+|---|---|---|
+| `RequestAuthentication` | `<authpolicy-name>` | JWT validation (issuer, JWKS, audiences, claim-to-header mapping) |
+| `AuthorizationPolicy` (DENY) | `<authpolicy-name>-deny-auth-rules` | Denies requests that fail claim-based conditions |
+| `AuthorizationPolicy` (ALLOW) | `<authpolicy-name>-ignore-auth` | Allows unauthenticated requests matching `ignoreAuthRules` |
+| `AuthorizationPolicy` (ALLOW) | `<authpolicy-name>-require-auth` | Allows authenticated requests matching `authRules` / `baselineAuth` |
+| `EnvoyFilter` | `<authpolicy-name>-login` | OAuth2 Authorization Code Flow (only when `autoLogin.enabled: true`) |
+| `Secret` | `<authpolicy-name>-envoy-secret` | HMAC and client secret for Envoy (only when `autoLogin.enabled: true`) |
+
+`status.phase` is `Pending` until the resources are reconciled, then `Ready`, or `Failed` if reconciliation errors out.
+Invalid configuration is rejected at admission by the CRD validation and the webhooks.
 
 ## 🔧 Example `AuthPolicy`
 
@@ -106,6 +120,8 @@ Ztoperator is configured through environment variables:
 |---|---|
 | `ZTOPERATOR_ALLOWED_OAUTH_PROVIDERS` | Required JSON object containing allowed OAuth providers and the endpoint values from their discovery documents. |
 | `ZTOPERATOR_GIT_REF` | Git reference used in links to documentation. Defaults to `main`. |
+| `ZTOPERATOR_FEATURE_ISTIO_AMBIENT` | Enables support for workloads in Istio ambient mode. Defaults to `false`. |
+| `ZTOPERATOR_ENVOY_PORT`, `ZTOPERATOR_ENVOY_PROBE_PORT`, `ZTOPERATOR_ENVOY_ADMIN_PORT` | Ports of the Envoy proxy used for ambient workloads. Default to `18080`, `18081` and `18082`. |
 
 Ztoperator always runs with webhooks enabled.
 
@@ -147,13 +163,13 @@ Refer to [CONTRIBUTING.md](CONTRIBUTING.md) for instructions on how to run and t
 
 ## 🔍 How Ztoperator Works
 
-Ztoperator enforces **authentication** and **authorization** for incoming traffic by leveraging Istio's capabilities in combination with **custom EnvoyFilters**. These filters extend the Istio sidecar proxy’s functionality to:
+Ztoperator enforces **authentication** and **authorization** for incoming traffic by leveraging Istio's capabilities in combination with a generated **EnvoyFilter** for auto-login. Together they:
 
-- Handle OAuth 2.0 Authorization Code Flow.
-- Validate JWT tokens.
-- Enforce access rules based on claims.
+- Handle OAuth 2.0 Authorization Code Flow (EnvoyFilter, only with auto-login).
+- Validate JWT tokens (`RequestAuthentication`).
+- Enforce access rules based on claims (`AuthorizationPolicy`).
 
-The diagram below shows how Ztoperator configures multiple Envoy filters inside the Istio sidecar proxy for each pod. All incoming traffic flows through the sidecar proxy **before reaching the application container**.
+The diagram below shows how the Envoy filters are executed inside the Istio sidecar proxy for each pod. All incoming traffic flows through the sidecar proxy **before reaching the application container**.
 
 - **Pod A** has both authentication/authorization and auto-login enabled.
 - **Pod B** has only authentication/authorization enabled (no auto-login).
@@ -171,16 +187,18 @@ For example, an AuthPolicy named `auth-policy` will result in a Secret named `au
 
 Ztoperator mounts the Secret for you through a mutating webhook. For Skiperator-managed pods with the `ztoperator.kartverket.no/inject: "true"` annotation, 
 the webhook adds the Secret as a volume and mounts it read-only at `/etc/istio/config` in the `istio-proxy` container. No Istio annotations are needed.
+A validating webhook then checks the final pod spec. It acts on `ztoperator.kartverket.no/inject: "true"` and on `ztoperator.kartverket.no/verify-authpolicy: "true"`,
+and rejects the pod if there is no matching `AuthPolicy`. Both webhooks only apply to Skiperator-managed pods in namespaces labeled `skip.kartverket.no/skip-managed: "true"`.
 
 The webhook does nothing if you have already set the `sidecar.istio.io/userVolume` / `sidecar.istio.io/userVolumeMount` annotations yourself, 
 or if the Secret is already mounted in `istio-proxy`. Pods with `sidecar.istio.io/inject: "false"` are rejected when an enabled AuthPolicy targets them, 
 since the policy is enforced by the sidecar.
 
+### Istio ambient mode
 
-## ⚡️ Istio Compatibility
-
-Ztoperator is tested and compatible with **Istio 1.26 - 1.28**. You should ensure that your cluster is running Istio version 1.26 - 1.28 (any patch release) 
-for Ztoperator to function as expected. Other versions of Istio may not be fully supported and could result in unexpected behavior.
+With `ZTOPERATOR_FEATURE_ISTIO_AMBIENT` enabled, Ztoperator also supports workloads in ambient mode. There is no sidecar, so Ztoperator generates an Envoy bootstrap
+(`<authpolicy-name>-envoy-bootstrap`) with the OAuth2, Lua, `jwt_authn` and RBAC filters. The RBAC filters behave like the ones Istio generates from the `AuthorizationPolicy` resources.
+The workload runs Envoy as a native sidecar that mounts the bootstrap. See [docs/adrs](docs/adrs) for the reasoning behind the design.
 
 ## 🛠️ EnvoyFilter Execution Order
 
@@ -209,4 +227,3 @@ as well as a **custom metric** called `ztoperator_authpolicy_info`.
 - `enabled`: Whether the `AuthPolicy` is enabled
 - `auto_login_enabled`: Whether auto-login is enabled
 - `protected_pod`: The name of the pod protected by the `AuthPolicy`
-- `protected_deployment`: The name of the deployment the protected pod belongs to

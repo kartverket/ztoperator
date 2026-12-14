@@ -19,9 +19,9 @@ var _ = Describe("DetermineReconcileAction", func() {
 	// Build a current/desired pair of *corev1.ConfigMap to use across tests.
 	// The concrete type only matters insofar as T satisfies client.Object;
 	// ConfigMap is the simplest such type available here.
-	makeConfigMap := func(name, ns string) *corev1.ConfigMap {
+	makeConfigMap := func(name string) *corev1.ConfigMap {
 		return &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "ns"},
 		}
 	}
 
@@ -33,7 +33,7 @@ var _ = Describe("DetermineReconcileAction", func() {
 	Context("when isDesiredNil is true", func() {
 		It("returns RequiresDeleteAction when the resource exists and is owned by the AuthPolicy", func() {
 			action, err := reconciliation.DetermineReconcileAction[*corev1.ConfigMap](
-				makeConfigMap("foo", "ns"),
+				makeConfigMap("foo"),
 				nil,
 				true,
 				shouldUpdateNever,
@@ -47,7 +47,7 @@ var _ = Describe("DetermineReconcileAction", func() {
 
 		It("returns RequiresNoAction when the resource exists but is NOT owned by the AuthPolicy", func() {
 			action, err := reconciliation.DetermineReconcileAction[*corev1.ConfigMap](
-				makeConfigMap("foo", "ns"),
+				makeConfigMap("foo"),
 				nil,
 				true,
 				shouldUpdateNever,
@@ -61,7 +61,7 @@ var _ = Describe("DetermineReconcileAction", func() {
 
 		It("returns RequiresNoAction when the resource does not exist", func() {
 			action, err := reconciliation.DetermineReconcileAction[*corev1.ConfigMap](
-				makeConfigMap("foo", "ns"),
+				makeConfigMap("foo"),
 				nil,
 				true,
 				shouldUpdateNever,
@@ -75,11 +75,11 @@ var _ = Describe("DetermineReconcileAction", func() {
 	})
 
 	Context("when isDesiredNil is false", func() {
-		desired := makeConfigMap("foo", "ns")
+		desired := makeConfigMap("foo")
 
 		It("returns RequiresCreateAction when the resource does not exist", func() {
 			action, err := reconciliation.DetermineReconcileAction[*corev1.ConfigMap](
-				makeConfigMap("foo", "ns"),
+				makeConfigMap("foo"),
 				&desired,
 				false,
 				shouldUpdateNever,
@@ -93,7 +93,7 @@ var _ = Describe("DetermineReconcileAction", func() {
 
 		It("returns an error when the resource exists but is not owned by the AuthPolicy", func() {
 			action, err := reconciliation.DetermineReconcileAction[*corev1.ConfigMap](
-				makeConfigMap("foo", "ns"),
+				makeConfigMap("foo"),
 				&desired,
 				false,
 				shouldUpdateNever,
@@ -107,7 +107,7 @@ var _ = Describe("DetermineReconcileAction", func() {
 
 		It("returns RequiresUpdateAction when the resource exists, is owned, and shouldUpdate returns true", func() {
 			action, err := reconciliation.DetermineReconcileAction[*corev1.ConfigMap](
-				makeConfigMap("foo", "ns"),
+				makeConfigMap("foo"),
 				&desired,
 				false,
 				shouldUpdateAlways,
@@ -121,7 +121,7 @@ var _ = Describe("DetermineReconcileAction", func() {
 
 		It("returns RequiresNoAction when the resource exists, is owned, and shouldUpdate returns false", func() {
 			action, err := reconciliation.DetermineReconcileAction[*corev1.ConfigMap](
-				makeConfigMap("foo", "ns"),
+				makeConfigMap("foo"),
 				&desired,
 				false,
 				shouldUpdateNever,
@@ -134,8 +134,8 @@ var _ = Describe("DetermineReconcileAction", func() {
 		})
 
 		It("passes current and *desired to shouldUpdate verbatim", func() {
-			current := makeConfigMap("current-name", "ns")
-			desiredCM := makeConfigMap("desired-name", "ns")
+			current := makeConfigMap("current-name")
+			desiredCM := makeConfigMap("desired-name")
 			desiredPtr := &desiredCM
 
 			var gotCurrent, gotDesired *corev1.ConfigMap

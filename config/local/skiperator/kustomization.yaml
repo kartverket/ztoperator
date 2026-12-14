@@ -1,0 +1,15 @@
+# Skiperator for the local kind cluster, installed by `mise run skiperator:deploy` after its CRDs in crd/. Its webhooks
+# are disabled.
+#
+# The versions in the URLs and newTag are the single source of truth. Update them with
+# `mise run skiperator:update <version>`, which also updates crd/kustomization.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - https://raw.githubusercontent.com/kartverket/skiperator/v2.22.0/config/static/priorities.yaml
+  - https://raw.githubusercontent.com/kartverket/skiperator/v2.22.0/config/rbac/role.yaml
+  - skiperator.yaml
+images:
+  - name: ghcr.io/kartverket/skiperator
+    newTag: v2.22.0

@@ -18,12 +18,12 @@
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
-KUBECTL=./bin/kubectl
+KUBECTL=kubectl
 ZTOPERATOR_LEADER_ELECTION_LEASE="78810f72.kartverket.no"
 ENVOY_IMAGE="envoyproxy/envoy:distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded"
 
 ztoperator_deployed_in_cluster() {
-  env -u KUBECONFIG make -s ensureztoperatordeployed >/dev/null 2>&1
+  $KUBECTL -n ztoperator-system get deploy ztoperator >/dev/null 2>&1
 }
 
 wait_until() {
@@ -68,7 +68,7 @@ enable_feature() {
   else
     echo "❌ Ambient tests are not supported when ztoperator runs on host with ZTOPERATOR_FEATURE_ISTIO_AMBIENT=false."
     echo "   Set ZTOPERATOR_FEATURE_ISTIO_AMBIENT=true in config/manager/base/.env and restart ztoperator," \
-      "or deploy it with 'make deploy'."
+      "or deploy it with 'mise run deploy'."
     exit 1
   fi
 }

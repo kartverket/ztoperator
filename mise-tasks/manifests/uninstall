@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+#MISE description="Remove ztoperator's CRDs, ClusterRole and webhook configurations from the local cluster"
+#MISE depends=["generate"]
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/scripts/lib.sh"
+
+if k -n ztoperator-system get deployment ztoperator >/dev/null 2>&1; then
+  webhook=config/webhook
+else
+  webhook=config/webhook-local
+fi
+for dir in config/crd config/rbac "$webhook"; do
+  manifests="$(kubectl kustomize "$dir")"
+  printf '%s\n' "$manifests" | k delete --ignore-not-found -f -
+done

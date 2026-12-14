@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+#MISE description="Write the webhook certificate to webhook-certs/ for running ztoperator on your host"
+#MISE hide=true
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/scripts/lib.sh"
+
+namespace=ztoperator-system
+certificate=webhook-cert
+out=webhook-certs
+
+# Wait until cert-manager has issued the certificate for its current spec (config/webhook-local changes its DNS names)
+for _ in $(seq 60); do
+  status="$(k -n "$namespace" get certificate "$certificate" \
+    -o jsonpath='{.metadata.generation}/{.status.conditions[?(@.type=="Ready")].observedGeneration}/{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)"
+  IFS=/ read -r generation observed ready <<<"$status"
+  if [ -n "$generation" ] && [ "$generation" = "$observed" ] && [ "$ready" = True ]; then
+    break
+  fi
+  sleep 1
+done
+[ "$ready" = True ] && [ "$generation" = "$observed" ] || fail "Certificate $namespace/$certificate is not ready"
+
+secret="$(k -n "$namespace" get certificate "$certificate" -o jsonpath='{.spec.secretName}')"
+mkdir -p "$out"
+k -n "$namespace" get secret "$secret" -o jsonpath='{.data.tls\.crt}' | base64 --decode >"$out/tls.crt"
+(umask 077 && k -n "$namespace" get secret "$secret" -o jsonpath='{.data.tls\.key}' | base64 --decode >"$out/tls.key")
+chmod 644 "$out/tls.crt"
+chmod 600 "$out/tls.key"
+
+# cert-manager includes the issuer's CA in ca.crt, unless the issuer has none
+ca="$(k -n "$namespace" get secret "$secret" -o jsonpath='{.data.ca\.crt}')"
+if [ -n "$ca" ]; then
+  printf '%s' "$ca" | base64 --decode >"$out/ca.crt"
+  chmod 644 "$out/ca.crt"
+  printf '%s' "$ca" >"$out/caBundle"
+fi
+echo "✅  Wrote the webhook certificate of $namespace/$certificate to $out/"

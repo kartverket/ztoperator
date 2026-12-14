@@ -1,0 +1,26 @@
+# CRDs needed by Skiperator in the local kind cluster, installed by `mise run skiperator:deploy` before Skiperator
+# itself. `mise run skiperator:undeploy` keeps them.
+#
+# The versions in the URLs are the single source of truth. Update them with `mise run skiperator:update <version>`,
+# which also updates ../kustomization.yaml and takes the prometheus-operator version from Skiperator's go.mod.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - https://raw.githubusercontent.com/kartverket/skiperator/v2.22.0/config/crd/skiperator.kartverket.no_applications.yaml
+  - https://raw.githubusercontent.com/kartverket/skiperator/v2.22.0/config/crd/skiperator.kartverket.no_routings.yaml
+  - https://raw.githubusercontent.com/kartverket/skiperator/v2.22.0/config/crd/skiperator.kartverket.no_skipjobs.yaml
+  # The Application reconciler panics without the ServiceMonitor/PodMonitor CRDs
+  - https://github.com/prometheus-operator/prometheus-operator/releases/download/v0.95.2/stripped-down-crds.yaml
+  - https://raw.githubusercontent.com/nais/liberator/89c9f3a2d590edb66b85d0d7bfb680c6d99f2881/config/crd/bases/nais.io_idportenclients.yaml
+  - https://raw.githubusercontent.com/nais/liberator/89c9f3a2d590edb66b85d0d7bfb680c6d99f2881/config/crd/bases/nais.io_maskinportenclients.yaml
+patches:
+  # The SKIPJob CRD ships a v1alpha1 -> v1beta1 conversion webhook served by Skiperator itself. Its webhooks are
+  # disabled, so the storage version is served directly.
+  - target:
+      kind: CustomResourceDefinition
+      name: skipjobs.skiperator.kartverket.no
+    patch: |-
+      - op: replace
+        path: /spec/conversion
+        value:
+          strategy: None

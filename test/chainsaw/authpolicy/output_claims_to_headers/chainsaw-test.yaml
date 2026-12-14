@@ -21,10 +21,12 @@ spec:
         - assert:
             file: echo-application-assert.yaml
         - script:
+            content: sleep 14
+        - script:
             content: |
               hurl --error-format long \
               --insecure --test tests.hurl \
-              --variable token="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer maskinporten --code maskinporten_code --token_name access_token)"
+              --variable token="$(../../../../scripts/get-mock-oauth2-token.sh --issuer maskinporten --code maskinporten_code --token_name access_token)"
     - name: ambient mode
       try:
         - script:
@@ -37,7 +39,7 @@ spec:
             content: |
               hurl --error-format long \
               --insecure --test tests.hurl \
-              --variable token="$(../../../../venv/bin/python ./../../../../scripts/get-mock-oauth2-token.py --issuer maskinporten --code maskinporten_code --token_name access_token)"
+              --variable token="$(../../../../scripts/get-mock-oauth2-token.sh --issuer maskinporten --code maskinporten_code --token_name access_token)"
       cleanup:
         - script:
             timeout: 3m

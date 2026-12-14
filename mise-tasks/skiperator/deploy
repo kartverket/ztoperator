@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+#MISE description="Install Skiperator (webhooks disabled) from config/local/skiperator"
+#MISE wait_for=["cert-manager:deploy", "gateway-api:deploy", "istio:install"]
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/scripts/lib.sh"
+
+# Skiperator watches cert-manager Certificates, Gateway API resources and Istio resources, and exits at startup if the
+# Gateway API CRDs are missing
+require crd/certificates.cert-manager.io
+require crd/listenersets.gateway.networking.k8s.io
+require crd/virtualservices.networking.istio.io
+
+crds="$(kubectl kustomize config/local/skiperator/crd)"
+printf '%s\n' "$crds" | apply
+printf '%s\n' "$crds" | k wait --for=condition=Established --timeout=60s -f -
+
+apply_kustomization config/local/skiperator
+k -n skiperator-system rollout status deployment/skiperator --timeout=120s

@@ -1,0 +1,6 @@
+nameReference:
+  - kind: ConfigMap
+    fieldSpecs:
+      - group: skiperator.kartverket.no
+        kind: Application
+        path: spec/envFrom/configMap

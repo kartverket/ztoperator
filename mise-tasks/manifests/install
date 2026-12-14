@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+#MISE description="Install ztoperator's CRDs, ClusterRole and webhook configurations into the local cluster"
+#MISE depends=["generate"]
+#MISE wait_for=["cert-manager:deploy"]
+# The webhooks point at ztoperator in the cluster when it is deployed (config/webhook), else at ztoperator on your host
+# (config/webhook-local).
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/scripts/lib.sh"
+
+# The webhook configurations get their CA from cert-manager
+require crd/certificates.cert-manager.io
+
+if k -n ztoperator-system get deployment ztoperator >/dev/null 2>&1; then
+  webhook=config/webhook
+else
+  webhook=config/webhook-local
+fi
+for dir in config/crd config/rbac "$webhook"; do
+  apply_kustomization "$dir"
+done

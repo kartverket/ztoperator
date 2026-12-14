@@ -1,0 +1,109 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  namespace: skiperator-system
+  name: skiperator
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: skiperator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: skiperator
+subjects:
+  - kind: ServiceAccount
+    namespace: skiperator-system
+    name: skiperator
+---
+# Namespaces Skiperator leaves alone
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: namespace-exclusions
+  namespace: skiperator-system
+data:
+  auth: "true"
+  istio-system: "true"
+  istio-gateways: "true"
+  cert-manager: "true"
+  kube-node-lease: "true"
+  kube-public: "true"
+  kube-system: "true"
+  default: "true"
+  skiperator-system: "true"
+  kube-state-metrics: "true"
+  ztoperator-system: "true"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: skiperator-config
+  namespace: skiperator-system
+data:
+  config.json: |
+    {
+      "topologyKeys": ["kubernetes.io/hostname"],
+      "leaderElection": false,
+      "leaderElectionNamespace": "skiperator-system",
+      "concurrentReconciles": 1,
+      "isDeployment": true,
+      "logLevel": "debug",
+      "registrySecretRefs": [],
+      "clusterCIDRExclusionEnabled": false,
+      "enableWebhooks": false
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: skiperator
+  namespace: skiperator-system
+  labels:
+    app: skiperator
+spec:
+  selector:
+    matchLabels:
+      app: skiperator
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: skiperator
+    spec:
+      serviceAccountName: skiperator
+      automountServiceAccountToken: true
+      containers:
+        - name: skiperator
+          # The tag is set in kustomization.yaml
+          image: ghcr.io/kartverket/skiperator
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            runAsUser: 65532
+            runAsGroup: 65532
+            runAsNonRoot: true
+            privileged: false
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 256Mi
+          ports:
+            - name: metrics
+              containerPort: 8181
+            - name: probes
+              containerPort: 8081
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: probes
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: probes
