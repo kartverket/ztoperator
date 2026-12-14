@@ -81,6 +81,10 @@ func TestValidatePaths_CurlyBracketsNotPartOfWildcardNotAllowed(t *testing.T) {
 		"/{*/api}",
 		"/{***}",
 		"/{****}",
+		"/api/{*}something/secure",
+
+		// Mixing template syntax with the legacy '*' wildcard
+		"/api/{*}/*",
 	}
 
 	tests := make([]pathValidationTestCase, 0, len(invalidPaths))
@@ -329,6 +333,12 @@ func TestValidatePaths_ValidPaths(t *testing.T) {
 		"/api/test:value",   // :
 		"/api/user@domain",  // @
 		"/api/key=value",    // =
+
+		// Trailing slash
+		"/foo/bar/",
+
+		// Asterisk wildcard as suffix of a segment
+		"/anotherprefix*",
 	}
 
 	tests := make([]pathValidationTestCase, 0, len(validPaths))

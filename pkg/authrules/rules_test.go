@@ -1,6 +1,7 @@
 package authrules_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/kartverket/ztoperator/api/v1alpha1"
@@ -82,6 +83,82 @@ func TestResolveUnspecifiedRequestsRuleExcludesMentionedPathsAndMethods(t *testi
 		{Paths: []string{"/open"}, NotMethods: v1alpha1.GetAcceptedHTTPMethods()},
 		{Paths: []string{"*"}, NotPaths: []string{"/a", "/open"}},
 	}, ruleSet.Require[0].Operations)
+}
+
+func TestResolveRepeatedBaselineClaimKeysAreSeparateConditions(t *testing.T) {
+	scope := scopeWith(v1alpha1.AuthPolicySpec{BaselineAuth: &v1alpha1.BaselineAuth{
+		Claims: []v1alpha1.Condition{
+			{Claim: "role", Values: []string{"role1"}},
+			{Claim: "role", Values: []string{"role2"}},
+		},
+	}})
+
+	ruleSet := authrules.Resolve(scope)
+
+	assert.Equal(t, []authrules.Condition{
+		{Claim: "iss", Values: []string{"https://issuer"}},
+		{Claim: "role", Values: []string{"role1"}},
+		{Claim: "role", Values: []string{"role2"}},
+	}, ruleSet.Require[0].Conditions)
+}
+
+func TestResolveBaselineAuthAppliesToAllAuthRulesAndUnspecifiedRequests(t *testing.T) {
+	authRules := []v1alpha1.RequestAuthRule{
+		{
+			RequestMatcher: v1alpha1.RequestMatcher{Paths: []string{"/api*"}, Methods: []string{"POST"}},
+			When:           &[]v1alpha1.Condition{{Claim: "role", Values: []string{"user"}}},
+		},
+		{
+			RequestMatcher: v1alpha1.RequestMatcher{Paths: []string{"/unreachable*"}},
+			When: &[]v1alpha1.Condition{
+				{Claim: "role", Values: []string{"user"}},
+				{Claim: "sub", Values: []string{"client"}},
+			},
+		},
+	}
+	ignoreRules := []v1alpha1.RequestMatcher{{Paths: []string{"/public*"}, Methods: []string{"GET"}}}
+	scope := scopeWith(v1alpha1.AuthPolicySpec{
+		BaselineAuth:    &v1alpha1.BaselineAuth{Claims: []v1alpha1.Condition{{Claim: "role", Values: []string{"base"}}}},
+		AuthRules:       &authRules,
+		IgnoreAuthRules: &ignoreRules,
+	})
+	scope.Audiences = []string{"aud"}
+
+	ruleSet := authrules.Resolve(scope)
+
+	base := []authrules.Condition{
+		{Claim: "iss", Values: []string{"https://issuer"}},
+		{Claim: "aud", Values: []string{"aud"}},
+		{Claim: "role", Values: []string{"base"}},
+	}
+	user := authrules.Condition{Claim: "role", Values: []string{"user"}}
+	sub := authrules.Condition{Claim: "sub", Values: []string{"client"}}
+	apiRule := authrules.Rule{
+		Operations: []authrules.Operation{{Paths: []string{"/api*"}, Methods: []string{"POST"}}},
+		Conditions: append(slices.Clone(base), user),
+	}
+	unreachableRule := authrules.Rule{
+		Operations: []authrules.Operation{{Paths: []string{"/unreachable*"}}},
+		Conditions: append(slices.Clone(base), user, sub),
+	}
+
+	assert.Equal(t, []authrules.Rule{apiRule, unreachableRule}, ruleSet.DenyUnlessConditions)
+	assert.Equal(t, []authrules.Rule{{
+		Operations: []authrules.Operation{{Paths: []string{"/public*"}, Methods: []string{"GET"}}},
+	}}, ruleSet.Ignore)
+	assert.Equal(t, []authrules.Rule{
+		{
+			Operations: []authrules.Operation{
+				{Paths: []string{"/api*"}, NotMethods: []string{"POST"}},
+				{Paths: []string{"/unreachable*"}, NotMethods: v1alpha1.GetAcceptedHTTPMethods()},
+				{Paths: []string{"/public*"}, NotMethods: []string{"GET"}},
+				{Paths: []string{"*"}, NotPaths: []string{"/api*", "/unreachable*", "/public*"}},
+			},
+			Conditions: base,
+		},
+		apiRule,
+		unreachableRule,
+	}, ruleSet.Require)
 }
 
 func TestClaimPathSplitsNestedClaimsLikeIstio(t *testing.T) {
