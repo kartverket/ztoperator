@@ -1,6 +1,7 @@
 package luascript_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/kartverket/ztoperator/api/v1alpha1"
@@ -251,6 +252,25 @@ func TestGeneratedLuaScript_OnResponse_LoginParamsAppendedToAuthorizeRedirect(t 
 	assert.Contains(t, handle["location"], "acr_values=idporten-loa-high")
 }
 
+func TestGeneratedLuaScript_OnResponse_LoginParamsKeepRepeatedAuthorizeParams(t *testing.T) {
+	cfg := defaultAutoLoginConfig()
+	cfg.LoginParams = map[string]string{"acr_values": "idporten-loa-high", "client_id": "overridden"}
+
+	script := luascript.GenerateLuaScript(defaultAuthPolicy(), cfg, defaultIdpUris())
+
+	handle := runOnResponse(t, script, map[string]string{
+		":status": "302",
+		"location": "https://idp.example.com/authorize?client_id=myclient" +
+			"&resource=https%3A%2F%2Fapi-1&resource=https%3A%2F%2Fapi-2",
+	})
+
+	assert.Contains(t, handle["location"], "resource=https%3A%2F%2Fapi-1")
+	assert.Contains(t, handle["location"], "resource=https%3A%2F%2Fapi-2")
+	assert.Contains(t, handle["location"], "acr_values=idporten-loa-high")
+	assert.Contains(t, handle["location"], "client_id=overridden")
+	assert.NotContains(t, handle["location"], "client_id=myclient")
+}
+
 func TestGeneratedLuaScript_OnResponse_LoginParamsNotAppendedToUnrelatedRedirect(t *testing.T) {
 	cfg := defaultAutoLoginConfig()
 	cfg.LoginParams = map[string]string{"acr_values": "idporten-loa-high"}
@@ -276,6 +296,23 @@ func TestGeneratedLuaScript_OnResponse_PostLogoutRedirectUriAppended(t *testing.
 		"location": "https://idp.example.com/endsession?id_token_hint=abc",
 	})
 
+	assert.Contains(t, handle["location"], "post_logout_redirect_uri=https%3A%2F%2Fexample.com%2Flogged-out")
+}
+
+func TestGeneratedLuaScript_OnResponse_PostLogoutRedirectUriReplacesExistingAndKeepsOtherParams(t *testing.T) {
+	cfg := defaultAutoLoginConfig()
+	cfg.PostLogoutRedirectURI = helperfunctions.Ptr("https://example.com/logged-out")
+
+	script := luascript.GenerateLuaScript(defaultAuthPolicy(), cfg, defaultIdpUris())
+
+	handle := runOnResponse(t, script, map[string]string{
+		":status":  "302",
+		"location": "https://idp.example.com/endsession?id_token_hint=abc&post_logout_redirect_uri=old&x=1&x=2",
+	})
+
+	assert.Contains(t, handle["location"], "id_token_hint=abc")
+	assert.Contains(t, handle["location"], "x=1&x=2")
+	assert.Equal(t, 1, strings.Count(handle["location"], "post_logout_redirect_uri="))
 	assert.Contains(t, handle["location"], "post_logout_redirect_uri=https%3A%2F%2Fexample.com%2Flogged-out")
 }
 
