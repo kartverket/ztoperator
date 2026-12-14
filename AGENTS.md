@@ -179,7 +179,7 @@ RBAC permissions are declared via `+kubebuilder:rbac` comments on the `Reconcile
 
 ### Test Naming
 
-Chainsaw test directories use descriptive snake_case names that describe the scenario being tested (e.g., `auto_login_sane_defaults`, `baseline_auth_with_multiple_claims_same_key`, `pod_annotation_validation`).
+Chainsaw test directories use descriptive snake_case names that describe the scenario being tested (e.g., `auto_login_spa`, `claim_conditions`, `auto_login_rule_matching`). Each test covers one area of behaviour: prefer extending the policy and `.hurl` file of an existing test over adding a new test, since every test deploys its own application and runs once per Istio mode.
 
 ## Technology Stack & Compatibility
 

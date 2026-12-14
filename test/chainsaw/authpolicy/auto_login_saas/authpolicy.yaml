@@ -9,6 +9,7 @@ spec:
   ignoreAuthRules:
     - paths:
         - /public*
+        - /static{**}
   oAuthCredentials:
     clientIDKey: CLIENT_ID
     clientSecretKey: CLIENT_SECRET

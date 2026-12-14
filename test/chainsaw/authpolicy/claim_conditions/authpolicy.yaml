@@ -1,0 +1,51 @@
+apiVersion: ztoperator.kartverket.no/v1alpha1
+kind: AuthPolicy
+metadata:
+  name: auth-policy
+spec:
+  enabled: true
+  authRules:
+    # Any of the values must match
+    - paths:
+        - /multiple-values*
+      when:
+        - claim: role
+          values:
+            - entraid_role
+            - entra_user_role
+    # All claims must match
+    - paths:
+        - /different-keys*
+      when:
+        - claim: role
+          values:
+            - entraid_role
+        - claim: sub
+          values:
+            - entraid_client
+    # A repeated claim key is a separate condition, so both must match
+    - paths:
+        - /same-key*
+      when:
+        - claim: role
+          values:
+            - entraid_role
+        - claim: role
+          values:
+            - entra_user_role
+    # A claim with an array value matches if one of its elements matches
+    - paths:
+        - /array-claim*
+      when:
+        - claim: sub
+          values:
+            - entraid_user
+        - claim: role
+          values:
+            - entraid_role
+  allowedAudiences:
+    - value: entraid_server
+  wellKnownURI: http://mock-oauth2.auth:8080/entraid/.well-known/openid-configuration
+  selector:
+    matchLabels:
+      app: application

@@ -200,7 +200,7 @@ chainsaw test --kube-context "$KUBECONTEXT" --config test/chainsaw/config.yaml \
 [tasks."chainsaw:test-single"]
 shell = "bash -c -o errexit -o pipefail"
 description = "Run one Chainsaw test against the local cluster"
-usage = 'arg "<dir>" help="Test directory, e.g. test/chainsaw/authpolicy/one_provider"'
+usage = 'arg "<dir>" help="Test directory, e.g. test/chainsaw/authpolicy/authz_rules"'
 depends = ["manifests:install", "check:setup", "check:running-or-deployed", "expose-ingress"]
 run = '''
 [ -d "$usage_dir" ] || { echo "❌  $usage_dir is not a directory"; exit 1; }

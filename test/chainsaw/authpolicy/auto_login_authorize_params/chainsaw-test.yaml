@@ -1,0 +1,44 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: auto-login-authorize-params
+spec:
+  skip: false
+  concurrent: true
+  skipDelete: false
+  namespaceTemplate:
+    metadata:
+      labels:
+        istio-injection: enabled
+  steps:
+    - try:
+        - create:
+            file: ../../../resources/skiperator/application-with-istio-mount.yaml
+        - apply:
+            file: ../../../resources/ingress/wildcard-ingress.yaml
+        - create:
+            file: ../../../resources/secret/oauth-secret.yaml
+        - create:
+            file: authpolicy.yaml
+        - script:
+            content: sleep 14
+        - script:
+            content: |
+              hurl --error-format long \
+              --insecure --test tests.hurl
+    - name: ambient mode
+      try:
+        - script:
+            timeout: 3m
+            content: ../../../../scripts/chainsaw-ambient.sh enable-feature
+        - script:
+            timeout: 5m
+            content: ../../../../scripts/chainsaw-ambient.sh switch-workload auth-policy
+        - script:
+            content: |
+              hurl --error-format long \
+              --insecure --test tests.hurl
+      cleanup:
+        - script:
+            timeout: 3m
+            content: ../../../../scripts/chainsaw-ambient.sh disable-feature
