@@ -119,6 +119,18 @@ function envoy_on_request(request_handle)
     request_handle:headers():add("%s", tostring(deny_redirect))
 end
 
+-- Returns the "key=value" pairs of a query string in their original order, keeping repeated keys
+-- except those whose key is present in overridden.
+local function query_pairs_without(qs, overridden)
+    local pairs_list = {}
+    for key, val in string.gmatch(qs, "([^&=?]+)=([^&=?]+)") do
+        if overridden[key] == nil then
+            table.insert(pairs_list, key .. "=" .. val)
+        end
+    end
+    return pairs_list
+end
+
 function envoy_on_response(response_handle)
     local status = response_handle:headers():get(":status") or ""
     if status == "302" then
@@ -128,14 +140,8 @@ function envoy_on_response(response_handle)
                 local base, qs = loc:match("^([^?]+)%%??(.*)$")
                 local filtered = {}
                 if qs ~= "" then
-                    local params = {}
-                    for key, val in string.gmatch(qs, "([^&=?]+)=([^&=?]+)") do
-                        params[key] = val
-                    end
+                    filtered = query_pairs_without(qs, login_params)
                     for k, v in pairs(login_params) do
-                        params[k] = v
-                    end
-                    for k, v in pairs(params) do
                         table.insert(filtered, k .. "=" .. v)
                     end
                 end
@@ -149,17 +155,9 @@ function envoy_on_response(response_handle)
                 local base, qs = loc:match("^([^?]+)%%??(.*)$")
                 local filtered = {}
                 if qs ~= "" then
-                    local params = {}
-                    for key, val in string.gmatch(qs, "([^&=?]+)=([^&=?]+)") do
-                        params[key] = val
-                    end
-                    if post_logout_redirect_uri == "" then
-                        params["post_logout_redirect_uri"] = nil
-                    else
-                        params["post_logout_redirect_uri"] = post_logout_redirect_uri
-                    end
-                    for k, v in pairs(params) do
-                        table.insert(filtered, k .. "=" .. v)
+                    filtered = query_pairs_without(qs, {post_logout_redirect_uri = true})
+                    if post_logout_redirect_uri ~= "" then
+                        table.insert(filtered, "post_logout_redirect_uri=" .. post_logout_redirect_uri)
                     end
                 end
 
