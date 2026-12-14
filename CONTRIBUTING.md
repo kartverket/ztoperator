@@ -120,10 +120,13 @@ Skiperator and the prometheus-operator and liberator CRDs it needs are installed
 [config/local/skiperator](config/local/skiperator). The versions in those URLs are the single source of truth. Update
 them with
 ```bash
-mise run skiperator:update <version> [--liberator <commit>]
+mise run skiperator:update [version] [--liberator <commit>] [--sync-pins]
 ```
-which also takes the prometheus-operator version from Skiperator's `go.mod`, and fails if the cert-manager or Gateway
-API version in `mise.toml` differs from Skiperator's.
+Without arguments it updates to the latest Skiperator release and to the latest commit on the main branch of
+[nais/liberator](https://github.com/nais/liberator). Pass a version (without the `v` prefix) and/or `--liberator` to
+choose them yourself. The task also takes the prometheus-operator version from Skiperator's `go.mod`. It fails if the
+cert-manager or Gateway API version in `mise.toml` differs from Skiperator's, unless `--sync-pins` is given, which
+updates them in `mise.toml`. Set `GITHUB_TOKEN` to avoid GitHub API rate limits.
 
 ### Managing helper tools
 Versions for helper tools like Chainsaw, kubectl, kind and golangci-lint are defined in `[tools]` in `mise.toml`. Go,

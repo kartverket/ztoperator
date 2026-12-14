@@ -218,7 +218,7 @@ Ztoperator works alongside Skiperator (`skiperator.kartverket.no/v1alpha1`):
 - Skiperator's `Application` CRD manages pod lifecycle (deployments, services, ingress).
 - AuthPolicy targets Skiperator-managed pods via label selectors.
 - The `examples/example.yaml` shows both an `Application` and an `AuthPolicy` working together.
-- Skiperator is installed in the local dev environment via `mise run skiperator:deploy` from `config/local/skiperator` (webhooks disabled). It and the prometheus-operator and liberator CRDs it needs are fetched from upstream URLs in `config/local/skiperator/{,crd/}kustomization.yaml`; the versions in those URLs are the single source of truth, updated with `mise run skiperator:update <version> [--liberator <commit>]`.
+- Skiperator is installed in the local dev environment via `mise run skiperator:deploy` from `config/local/skiperator` (webhooks disabled). It and the prometheus-operator and liberator CRDs it needs are fetched from upstream URLs in `config/local/skiperator/{,crd/}kustomization.yaml`; the versions in those URLs are the single source of truth, updated with `mise run skiperator:update [version] [--liberator <commit>] [--sync-pins]` (defaults to the latest Skiperator release and the latest commit on the main branch of `nais/liberator`; `--sync-pins` sets the cert-manager and Gateway API versions in `mise.toml` to Skiperator's).
 
 ### Mounting the Envoy Secret in the Istio Sidecar
 
