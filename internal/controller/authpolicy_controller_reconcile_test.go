@@ -13,11 +13,13 @@ import (
 	"github.com/kartverket/ztoperator/pkg/helperfunctions"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	istiotypev1beta1 "istio.io/api/type/v1beta1"
 	v1alpha4 "istio.io/client-go/pkg/apis/networking/v1alpha3"
 	securityv1 "istio.io/client-go/pkg/apis/security/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
@@ -175,6 +177,154 @@ var _ = Describe("AuthPolicy Controller Reconcile", func() {
 			Expect(fakeClient.Get(testCtx, policyKey, unchangedRequestAuthentication)).To(Succeed())
 			Expect(unchangedRequestAuthentication.Spec.JwtRules[0].Audiences).
 				To(Equal([]string{"resolved-audience"}))
+		})
+	})
+
+	Context("when child resource names are taken by resources not owned by the AuthPolicy", func() {
+		policyKey := types.NamespacedName{Name: appName, Namespace: namespace}
+
+		It("leaves a foreign resource that is not desired untouched and reports Ready status", func() {
+			foreignEnvoyFilter := &v1alpha4.EnvoyFilter{
+				ObjectMeta: metav1.ObjectMeta{Name: names.EnvoyFilter(appName), Namespace: namespace},
+			}
+			foreignEnvoyFilter.Spec.Priority = 42
+			Expect(fakeClient.Create(testCtx, foreignEnvoyFilter)).To(Succeed())
+
+			_, err := reconciler.Reconcile(testCtx, ctrl.Request{NamespacedName: policyKey})
+			Expect(err).NotTo(HaveOccurred())
+
+			envoyFilter := &v1alpha4.EnvoyFilter{}
+			Expect(fakeClient.Get(testCtx, client.ObjectKeyFromObject(foreignEnvoyFilter), envoyFilter)).To(Succeed())
+			Expect(envoyFilter.Spec.Priority).To(Equal(int32(42)))
+			Expect(envoyFilter.OwnerReferences).To(BeEmpty())
+
+			Expect(fakeClient.Get(testCtx, policyKey, &securityv1.RequestAuthentication{})).To(Succeed())
+
+			updatedPolicy := &ztoperatorv1alpha1.AuthPolicy{}
+			Expect(fakeClient.Get(testCtx, policyKey, updatedPolicy)).To(Succeed())
+			Expect(updatedPolicy.Status.Phase).To(Equal(ztoperatorv1alpha1.PhaseReady))
+		})
+
+		It("leaves a foreign resource that should be updated untouched, reconciles the rest and reports Failed status",
+			func() {
+				foreignRequestAuthentication := &securityv1.RequestAuthentication{
+					ObjectMeta: metav1.ObjectMeta{Name: appName, Namespace: namespace},
+				}
+				foreignRequestAuthentication.Spec.Selector = &istiotypev1beta1.WorkloadSelector{
+					MatchLabels: map[string]string{"app": "foreign-app"},
+				}
+				Expect(fakeClient.Create(testCtx, foreignRequestAuthentication)).To(Succeed())
+
+				_, _ = reconciler.Reconcile(testCtx, ctrl.Request{NamespacedName: policyKey})
+
+				requestAuthentication := &securityv1.RequestAuthentication{}
+				Expect(fakeClient.Get(testCtx, policyKey, requestAuthentication)).To(Succeed())
+				Expect(requestAuthentication.Spec.GetSelector().GetMatchLabels()).
+					To(Equal(map[string]string{"app": "foreign-app"}))
+				Expect(requestAuthentication.Spec.GetJwtRules()).To(BeEmpty())
+				Expect(requestAuthentication.OwnerReferences).To(BeEmpty())
+
+				Expect(fakeClient.Get(testCtx, types.NamespacedName{
+					Name:      names.RequirePolicy(appName),
+					Namespace: namespace,
+				}, &securityv1.AuthorizationPolicy{})).To(Succeed())
+
+				updatedPolicy := &ztoperatorv1alpha1.AuthPolicy{}
+				Expect(fakeClient.Get(testCtx, policyKey, updatedPolicy)).To(Succeed())
+				Expect(updatedPolicy.Status.Phase).To(Equal(ztoperatorv1alpha1.PhaseFailed))
+				Expect(updatedPolicy.Status.Ready).To(BeFalse())
+				condition := meta.FindStatusCondition(updatedPolicy.Status.Conditions, "RequestAuthentication-"+appName)
+				Expect(condition).NotTo(BeNil())
+				Expect(condition.Status).To(Equal(metav1.ConditionFalse))
+				Expect(condition.Reason).To(Equal("Error"))
+				Expect(condition.Message).To(ContainSubstring("not owned by AuthPolicy"))
+			})
+	})
+
+	Context("when audiences are given as values and ConfigMap/Secret references", func() {
+		policyKey := types.NamespacedName{Name: appName, Namespace: namespace}
+
+		expectAudiences := func(expected ...string) {
+			requestAuthentication := &securityv1.RequestAuthentication{}
+			Expect(fakeClient.Get(testCtx, policyKey, requestAuthentication)).To(Succeed())
+			Expect(requestAuthentication.Spec.GetJwtRules()[0].GetAudiences()).To(Equal(expected))
+
+			requirePolicy := &securityv1.AuthorizationPolicy{}
+			Expect(fakeClient.Get(testCtx, types.NamespacedName{
+				Name:      names.RequirePolicy(appName),
+				Namespace: namespace,
+			}, requirePolicy)).To(Succeed())
+			when := requirePolicy.Spec.GetRules()[0].GetWhen()
+			Expect(when[1].GetKey()).To(Equal("request.auth.claims[aud]"))
+			Expect(when[1].GetValues()).To(Equal(expected))
+		}
+
+		It("keeps the resources in sync with the referenced values and rejects empty ones", func() {
+			configMap := &corev1.ConfigMap{
+				ObjectMeta: metav1.ObjectMeta{Name: "audience-configmap", Namespace: namespace},
+				Data:       map[string]string{"AUDIENCE": "configmap-audience-v1"},
+			}
+			secret := &corev1.Secret{
+				ObjectMeta: metav1.ObjectMeta{Name: "audience-secret", Namespace: namespace},
+				Data:       map[string][]byte{"AUDIENCE": []byte("secret-audience-v1")},
+			}
+			Expect(fakeClient.Create(testCtx, configMap)).To(Succeed())
+			Expect(fakeClient.Create(testCtx, secret)).To(Succeed())
+
+			authPolicy := &ztoperatorv1alpha1.AuthPolicy{}
+			Expect(fakeClient.Get(testCtx, policyKey, authPolicy)).To(Succeed())
+			authPolicy.Spec.AllowedAudiences = []ztoperatorv1alpha1.AllowedAudience{
+				{Value: helperfunctions.Ptr("inline-audience")},
+				{ValueFrom: &ztoperatorv1alpha1.ValueFrom{
+					ConfigMapKeyRef: &ztoperatorv1alpha1.KeyRef{Name: configMap.Name, Key: "AUDIENCE"},
+				}},
+				{ValueFrom: &ztoperatorv1alpha1.ValueFrom{
+					SecretKeyRef: &ztoperatorv1alpha1.KeyRef{Name: secret.Name, Key: "AUDIENCE"},
+				}},
+			}
+			Expect(fakeClient.Update(testCtx, authPolicy)).To(Succeed())
+
+			request := ctrl.Request{NamespacedName: policyKey}
+			_, err := reconciler.Reconcile(testCtx, request)
+			Expect(err).NotTo(HaveOccurred())
+			expectAudiences("inline-audience", "configmap-audience-v1", "secret-audience-v1")
+
+			By("updating the referenced ConfigMap")
+			configMap.Data["AUDIENCE"] = "configmap-audience-v2"
+			Expect(fakeClient.Update(testCtx, configMap)).To(Succeed())
+			_, err = reconciler.Reconcile(testCtx, request)
+			Expect(err).NotTo(HaveOccurred())
+			expectAudiences("inline-audience", "configmap-audience-v2", "secret-audience-v1")
+
+			By("updating the referenced Secret")
+			secret.Data["AUDIENCE"] = []byte("secret-audience-v2")
+			Expect(fakeClient.Update(testCtx, secret)).To(Succeed())
+			_, err = reconciler.Reconcile(testCtx, request)
+			Expect(err).NotTo(HaveOccurred())
+			expectAudiences("inline-audience", "configmap-audience-v2", "secret-audience-v2")
+
+			for _, emptyValue := range []func(){
+				func() {
+					configMap.Data["AUDIENCE"] = ""
+					Expect(fakeClient.Update(testCtx, configMap)).To(Succeed())
+				},
+				func() {
+					configMap.Data["AUDIENCE"] = "configmap-audience-v2"
+					Expect(fakeClient.Update(testCtx, configMap)).To(Succeed())
+					secret.Data["AUDIENCE"] = []byte{}
+					Expect(fakeClient.Update(testCtx, secret)).To(Succeed())
+				},
+			} {
+				By("emptying a referenced value")
+				emptyValue()
+				_, err = reconciler.Reconcile(testCtx, request)
+				Expect(err).To(MatchError(ContainSubstring("is empty or missing")))
+
+				updatedPolicy := &ztoperatorv1alpha1.AuthPolicy{}
+				Expect(fakeClient.Get(testCtx, policyKey, updatedPolicy)).To(Succeed())
+				Expect(updatedPolicy.Status.Phase).To(Equal(ztoperatorv1alpha1.PhaseFailed))
+				expectAudiences("inline-audience", "configmap-audience-v2", "secret-audience-v2")
+			}
 		})
 	})
 

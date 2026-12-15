@@ -1,6 +1,0 @@
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: configmap-illegal-audience-value-ref
-data:
-  AUDIENCE: ""
