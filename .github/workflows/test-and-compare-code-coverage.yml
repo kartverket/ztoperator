@@ -29,7 +29,7 @@ jobs:
           restore-keys: go-${{ github.workflow }}-
 
       - name: Setup mise
-        uses: jdx/mise-action@v5.6.1
+        uses: jdx/mise-action@v5.6.2
         with:
           version: 2026.12.6
           cache_key_prefix: mise-test
@@ -79,7 +79,7 @@ jobs:
           path: main
 
       - name: Setup mise (main)
-        uses: jdx/mise-action@v5.6.1
+        uses: jdx/mise-action@v5.6.2
         with:
           version: 2026.12.6
           working_directory: main
