@@ -8,7 +8,7 @@
 # these versions. The prometheus-operator CRDs follow the version in Skiperator's go.mod. Fails if cert_manager_version
 # or gateway_api_version in mise.toml differ from Skiperator's go.mod, since Skiperator is built against those, unless
 # --sync-pins is given. Without a version or --liberator, the latest Skiperator release and the latest commit on the main
-# branch of nais/liberator are used. GITHUB_TOKEN is used for the GitHub API calls if set, to avoid rate limits.
+# branch of nais/liberator are used. Regenerates the envtest CRDs in hack/crd/bases. GITHUB_TOKEN is used for the GitHub API calls if set, to avoid rate limits.
 set -euo pipefail
 source "$MISE_PROJECT_ROOT/scripts/lib.sh"
 
@@ -83,4 +83,7 @@ outdated="$(grep -hE '/kartverket/skiperator/|/prometheus-operator/releases/' "$
   grep -vE "/kartverket/skiperator/v$version/|/prometheus-operator/releases/download/v$prometheus/" || true)"
 [ -z "$outdated" ] || fail "Not all URLs were updated:"$'\n'"$outdated"
 
-echo "✅  config/local/skiperator uses Skiperator v$version and prometheus-operator v$prometheus, liberator $liberator"
+# The envtest CRDs in hack/crd follow the Skiperator version
+mise run generate
+
+echo "✅  config/local/skiperator and hack/crd use Skiperator v$version and prometheus-operator v$prometheus, liberator $liberator"

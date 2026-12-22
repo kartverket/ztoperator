@@ -1,3 +1,4 @@
+# Source: https://raw.githubusercontent.com/istio/api/1.32.1/kubernetes/customresourcedefinitions.gen.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
@@ -114,6 +115,15 @@ spec:
                                             type: array
                                         outputPayloadToHeader:
                                             description: This field specifies the header name to output a successfully verified JWT payload to the backend.
+                                            type: string
+                                        presence:
+                                            description: |-
+                                                Configures whether the JWT token must be present in the request.
+
+                                                Valid Options: OPTIONAL, REQUIRED
+                                            enum:
+                                                - OPTIONAL
+                                                - REQUIRED
                                             type: string
                                         spaceDelimitedClaims:
                                             description: List of JWT claim names that should be treated as space-delimited strings.
@@ -382,6 +392,15 @@ spec:
                                             type: array
                                         outputPayloadToHeader:
                                             description: This field specifies the header name to output a successfully verified JWT payload to the backend.
+                                            type: string
+                                        presence:
+                                            description: |-
+                                                Configures whether the JWT token must be present in the request.
+
+                                                Valid Options: OPTIONAL, REQUIRED
+                                            enum:
+                                                - OPTIONAL
+                                                - REQUIRED
                                             type: string
                                         spaceDelimitedClaims:
                                             description: List of JWT claim names that should be treated as space-delimited strings.

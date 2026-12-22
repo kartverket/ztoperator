@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -22,6 +23,14 @@ import (
 //   go run ../url2crd -url=<crd-yaml-url> -outdir=<output directory>
 //
 // By default it writes CRD YAML files into ./bases (i.e. hack/crd/bases).
+//
+// The URL may contain placeholders, so the CRDs follow the versions used elsewhere in the repository:
+//   {go:<module>}                  the version of the module in go.mod without the "v" prefix, or the commit
+//                                  hash of a pseudo-version
+//   {image:<directory>:<image>}    the newTag of the image in the kustomization.yaml in the directory
+//
+// Every written file starts with a "# Source: <url>" comment. The download is skipped when the files for the
+// resolved URL already exist, so it only happens when a version changes.
 
 type multiFlag []string
 
@@ -41,7 +50,10 @@ var (
 	flagURLs   multiFlag
 	flagKinds  multiFlag
 
-	invalid = regexp.MustCompile(`[^a-zA-Z0-9_.-]+`)
+	invalid     = regexp.MustCompile(`[^a-zA-Z0-9_.-]+`)
+	placeholder = regexp.MustCompile(`\{(go|image):([^}]+)\}`)
+	// e.g. v0.0.0-20261202130428-1e5b48c7c047
+	pseudoVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+-(?:[0-9A-Za-z.]+\.)?[0-9]{14}-([0-9a-f]{12})$`)
 )
 
 func main() {
@@ -61,12 +73,103 @@ func main() {
 		fatalf("creating outdir %s: %v", *flagOutDir, err)
 	}
 
-	for _, u := range flagURLs {
+	for _, rawURL := range flagURLs {
+		u := expandPlaceholders(rawURL)
+		if upToDate(u, *flagOutDir) {
+			fmt.Printf("CRDs from %s are up to date\n", u)
+			continue
+		}
 		b := fetchURLBytes(u)
 		if err := writeCRDsFromYAML(b, u, *flagOutDir); err != nil {
 			fatalf("%v", err)
 		}
 	}
+}
+
+func expandPlaceholders(u string) string {
+	return placeholder.ReplaceAllStringFunc(u, func(match string) string {
+		parts := placeholder.FindStringSubmatch(match)
+		if parts[1] == "go" {
+			return goModuleVersion(parts[2])
+		}
+		dir, image, ok := strings.Cut(parts[2], ":")
+		if !ok {
+			fatalf("%s: expected {image:<directory>:<image>}", match)
+		}
+		return kustomizationImageTag(dir, image)
+	})
+}
+
+func goModuleVersion(module string) string {
+	out, err := exec.Command("go", "list", "-m", "-f", "{{.Version}}", module).Output()
+	if err != nil {
+		fatalf("finding the version of %s in go.mod: %v", module, err)
+	}
+	version := strings.TrimSpace(string(out))
+	if m := pseudoVersion.FindStringSubmatch(version); m != nil {
+		return m[1]
+	}
+	return strings.TrimPrefix(version, "v")
+}
+
+func kustomizationImageTag(dir, image string) string {
+	path := filepath.Join(dir, "kustomization.yaml")
+	b, err := os.ReadFile(path) //nolint:gosec // repo-local file
+	if err != nil {
+		fatalf("reading %s: %v", path, err)
+	}
+	var kustomization struct {
+		Images []struct {
+			Name   string `yaml:"name"`
+			NewTag string `yaml:"newTag"`
+		} `yaml:"images"`
+	}
+	if err := yaml.Unmarshal(b, &kustomization); err != nil {
+		fatalf("parsing %s: %v", path, err)
+	}
+	for _, i := range kustomization.Images {
+		if i.Name == image && i.NewTag != "" {
+			return i.NewTag
+		}
+	}
+	fatalf("%s has no newTag for image %s", path, image)
+	return ""
+}
+
+func sourceHeader(u string) string {
+	return "# Source: " + u + "\n"
+}
+
+// upToDate reports whether outDir has files written from u, including one for every requested kind.
+func upToDate(u, outDir string) bool {
+	entries, err := os.ReadDir(outDir)
+	if err != nil {
+		return false
+	}
+	found := map[string]bool{}
+	for _, e := range entries {
+		if e.IsDir() || filepath.Ext(e.Name()) != ".yaml" {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(outDir, e.Name())) //nolint:gosec // repo-local generated files
+		if err != nil || !bytes.HasPrefix(b, []byte(sourceHeader(u))) {
+			continue
+		}
+		var raw map[string]any
+		if err := yaml.Unmarshal(b, &raw); err != nil {
+			continue
+		}
+		found[strings.ToLower(crdDefinedKind(raw))] = true
+	}
+	if len(flagKinds) == 0 {
+		return len(found) > 0
+	}
+	for _, k := range flagKinds {
+		if !found[strings.ToLower(k)] {
+			return false
+		}
+	}
+	return true
 }
 
 func fetchURLBytes(u string) []byte {
@@ -196,6 +299,7 @@ func writeCRDsFromYAML(src []byte, label, outDir string) error {
 		if len(b) == 0 || b[len(b)-1] != '\n' {
 			b = append(b, '\n')
 		}
+		b = append([]byte(sourceHeader(label)), b...)
 
 		//nolint:gosec // repo-local generated files
 		if werr := os.WriteFile(path, b, 0o644); werr != nil {

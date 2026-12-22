@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-#MISE description="Generate DeepCopy methods, CRDs, RBAC and webhook manifests with controller-gen"
-# Skipped when the Go sources, go.mod, go.sum and the generated files are unchanged since the last successful run.
+#MISE description="Generate DeepCopy methods, CRDs, RBAC and webhook manifests, and the envtest CRDs"
+# Generates code and manifests with controller-gen, and regenerates the envtest CRDs in hack/crd/bases, which follow
+# go.mod and the Skiperator version of the local cluster (see hack/crd/schemagen.go). Skipped when the Go sources,
+# go.mod, go.sum, the Skiperator kustomization and the generated files are unchanged since the last successful run.
 set -euo pipefail
 source "$MISE_PROJECT_ROOT/scripts/lib.sh"
 
@@ -12,7 +14,8 @@ fingerprint() {
   # Tracked and untracked (not ignored) files. Deleted files are still listed by --cached, so they are filtered out.
   files="$(
     git ls-files --cached --others --exclude-standard -- \
-      '*.go' go.mod go.sum config/crd/bases config/webhook/bases config/rbac/role.yaml |
+      '*.go' go.mod go.sum config/crd/bases config/webhook/bases config/rbac/role.yaml \
+      config/local/skiperator/kustomization.yaml hack/crd |
       sort -u |
       while IFS= read -r file; do
         if [ -e "$file" ]; then printf '%s\n' "$file"; fi
@@ -28,5 +31,6 @@ if [ -f "$marker" ] && [ "$(fingerprint)" = "$(cat "$marker")" ]; then
 fi
 
 go generate .
+go generate -tags generate ./hack/crd
 mkdir -p bin
 fingerprint >"$marker"

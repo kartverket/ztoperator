@@ -1,3 +1,4 @@
+# Source: https://raw.githubusercontent.com/istio/api/1.32.1/kubernetes/customresourcedefinitions.gen.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
@@ -139,6 +140,9 @@ spec:
                                                                     type: string
                                                                 transportProtocol:
                                                                     description: Applies only to `SIDECAR_INBOUND` context.
+                                                                    type: string
+                                                                transportSocket:
+                                                                    description: If non-empty, the name of the transport socket the filter chain is configured with.
                                                                     type: string
                                                             type: object
                                                         listenerFilter:
