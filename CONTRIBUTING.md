@@ -128,6 +128,11 @@ choose them yourself. The task also takes the prometheus-operator version from S
 cert-manager or Gateway API version in `mise.toml` differs from Skiperator's, unless `--sync-pins` is given, which
 updates them in `mise.toml`. Set `GITHUB_TOKEN` to avoid GitHub API rate limits.
 
+The CRDs in [hack/crd](hack/crd/schemagen.go) that the envtest tests use follow the Skiperator version in
+[config/local/skiperator](config/local/skiperator) and `istio.io/client-go` in `go.mod`, like the local cluster.
+`mise run generate` (also run by `mise run build` and `mise run test`) regenerates them, downloading only when a version
+changed. CI fails if they are not committed, so run it after bumping Istio, e.g. in Dependabot PRs.
+
 ### Managing helper tools
 Versions for helper tools like Chainsaw, kubectl, kind and golangci-lint are defined in `[tools]` in `mise.toml`. Go,
 istioctl and setup-envtest follow `go.mod`. Versions should be updated either regularly, or as is required when updating
